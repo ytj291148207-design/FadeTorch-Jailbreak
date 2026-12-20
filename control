@@ -1,8 +1,8 @@
 Package: com.ntonia.fadetorch
 Name: 柔光手电筒
-Version: 1.1.0
+Version: 1.2.0
 Architecture: iphoneos-arm
-Description: 让系统手电筒缓慢亮起、缓慢熄灭；渐亮/渐暗时长可在设置中独立调节。支持控制中心、锁屏手电筒按钮、背部轻点等系统手电筒入口。兼容 iOS 15–17.3.1，无根/隐根通用。
+Description: 两种工作模式二选一：缓亮缓灭（渐亮/渐暗时长可调）或闪光灯模式（1–15Hz 频率可调）。支持控制中心、锁屏手电筒按钮、背部轻点等系统手电筒入口。兼容 iOS 15–17.3.1，无根/隐根通用。
 Icon: https://raw.githubusercontent.com/ytj291148207-design/FadeTorch-Jailbreak/main/icon.png
 Homepage: https://github.com/ytj291148207-design/FadeTorch-Jailbreak
 Maintainer: Ntonia

@@ -18,4 +18,8 @@ BOOL FTConfigEnabled(void);
 double FTConfigOnDuration(void);
 double FTConfigOffDuration(void);
 
+/// Strobe mode ("闪光灯模式") is mutually exclusive with the fade mode.
+BOOL FTConfigStrobeEnabled(void);
+double FTConfigStrobeFrequency(void);
+
 NS_ASSUME_NONNULL_END
