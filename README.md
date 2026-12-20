@@ -4,7 +4,7 @@
 
 - 兼容系统：iOS 15.0 – 17.3.1（iPhone，arm64 / arm64e）
 - 越狱形态：**无根（rootless）** 与 **隐根（roothide）** 双版本
-- 生效入口：控制中心手电筒、锁屏手电筒按钮、Siri、快捷指令、背部轻点、辅助触控等所有走 SpringBoard 的系统手电筒入口
+- 生效入口：控制中心手电筒、锁屏手电筒按钮、背部轻点、辅助触控等走 SpringBoard 的系统手电筒入口（通过 `SBUIFlashlightController` / `AVFlashlight` 控制的开关都生效）
 - 设置即时生效，无需 Respring
 
 ## 功能

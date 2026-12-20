@@ -148,7 +148,7 @@ static UIButton *FTMakeButton(NSString *title) {
     [stack setCustomSpacing:24 afterView:offHint];
     [stack addArrangedSubview:resetButton];
 
-    UILabel *footer = FTMakeLabel(@"设置即时生效，无需 Respring。\n支持 iOS 15–17.3.1，无根 / 隐根通用。\n适用于控制中心、锁屏手电筒按钮、Siri、快捷指令、背部轻点等系统手电筒入口。",
+    UILabel *footer = FTMakeLabel(@"设置即时生效，无需 Respring。\n支持 iOS 15–17.3.1，无根 / 隐根通用。\n适用于控制中心、锁屏手电筒按钮、背部轻点等系统手电筒入口。",
                                   [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote], UIColor.secondaryLabelColor);
     footer.numberOfLines = 0;
     footer.textAlignment = NSTextAlignmentCenter;
