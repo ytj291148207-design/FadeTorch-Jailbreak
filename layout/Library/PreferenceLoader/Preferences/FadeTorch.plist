@@ -11,13 +11,17 @@
 		<key>detail</key>
 		<string>FTPreferencesController</string>
 		<key>icon</key>
-		<string>FadeTorch.png</string>
+		<string>/var/jb/Library/PreferenceLoader/Preferences/FadeTorch.png</string>
+		<key>icon2</key>
+		<string>/var/jb/Library/PreferenceLoader/Preferences/FadeTorch@2x.png</string>
+		<key>icon3</key>
+		<string>/var/jb/Library/PreferenceLoader/Preferences/FadeTorch@3x.png</string>
 		<key>id</key>
 		<string>FadeTorch</string>
 		<key>isController</key>
 		<true/>
 		<key>label</key>
-		<string>柔光手电筒</string>
+		<string>手电筒调试</string>
 	</dict>
 </dict>
 </plist>

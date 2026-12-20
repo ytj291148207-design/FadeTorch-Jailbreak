@@ -18,7 +18,7 @@ FadeTorchPrefs_BUNDLE_EXTENSION = bundle
 FadeTorchPrefs_FILES = FTPrefs.m FTConfig.m
 FadeTorchPrefs_RESOURCE_DIRS = PrefsResources
 FadeTorchPrefs_CFLAGS = -fobjc-arc -O2 -Wno-deprecated-declarations
-FadeTorchPrefs_FRAMEWORKS = UIKit Foundation
+FadeTorchPrefs_FRAMEWORKS = UIKit Foundation QuartzCore
 FadeTorchPrefs_INSTALL_PATH = /Library/PreferenceBundles
 FadeTorchPrefs_LDFLAGS = -Wl,-fixup_chains -Wl,-undefined,dynamic_lookup
 

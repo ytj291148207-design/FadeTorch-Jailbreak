@@ -36,15 +36,27 @@
 - (void)turnPowerOff;
 @end
 
+// Private notification classes (UserNotificationsKit, loaded in SpringBoard).
+@interface NCNotificationRequest : NSObject
+- (NSString *)sectionIdentifier;
+- (NSString *)notificationIdentifier;
+@end
+
+@interface NCNotificationDispatcher : NSObject
+- (void)postNotificationWithRequest:(id)request;
+@end
+
 typedef BOOL (*FTSetLevelIMP)(id, SEL, float, NSError **);
 typedef void (*FTPowerOffIMP)(id, SEL);
 typedef BOOL (*FTPowerOnIMP)(id, SEL, NSError **);
 typedef void (*FTObserveIMP)(id, SEL, NSString *, id, NSDictionary *, void *);
+typedef void (*FTPostNotificationIMP)(id, SEL, id);
 
 static FTSetLevelIMP gOrigSetLevel = NULL;
 static FTPowerOffIMP gOrigPowerOff = NULL;
 static FTPowerOnIMP gOrigPowerOn = NULL;
 static FTObserveIMP gOrigObserve = NULL;
+static FTPostNotificationIMP gOrigPostNotification = NULL;
 
 static const NSTimeInterval FTFadeTickInterval = 1.0 / 60.0;
 static const NSTimeInterval FTFadeMinimumDuration = 0.02;
@@ -61,6 +73,7 @@ static float FTReadActualLevel(id device) {
 + (instancetype)shared;
 - (BOOL)handleLevelRequest:(float)level device:(id)device error:(NSError **)error;
 - (void)handleTurnPowerOffForDevice:(id)device;
+- (void)handleIncomingNotificationForSection:(NSString *)section identifier:(NSString *)identifier;
 - (BOOL)isLevelControlled;
 @end
 
@@ -68,7 +81,9 @@ static float FTReadActualLevel(id device) {
     dispatch_queue_t _queue;
     dispatch_source_t _timer;
     dispatch_source_t _strobeTimer;
+    dispatch_source_t _notifyTimer;
     id _device;
+    id _fallbackFlashlight;
     float _currentLevel;
     float _startLevel;
     float _targetLevel;
@@ -80,6 +95,12 @@ static float FTReadActualLevel(id device) {
     BOOL _strobeOn;
     float _strobeLevel;
     double _strobeFrequency;
+    BOOL _notifyFlashing;
+    BOOL _notifyOn;
+    NSInteger _notifyRemaining;
+    float _notifyLevel;
+    double _notifyFrequency;
+    NSMutableDictionary<NSString *, NSNumber *> *_recentNotifications;
 }
 
 + (instancetype)shared {
@@ -108,12 +129,15 @@ static float FTReadActualLevel(id device) {
 
 - (BOOL)isLevelControlled {
     @synchronized (self) {
-        return _animating || _strobing;
+        return _animating || _strobing || _notifyFlashing;
     }
 }
 
 - (void)settingsDidChange {
     @synchronized (self) {
+        if (_notifyFlashing && !FTConfigNotifyEnabled()) {
+            [self stopNotificationFlashLocked];
+        }
         if (!_strobing) return;
         if (!FTConfigStrobeEnabled()) {
             // Strobe mode was switched off while the light was flashing:
@@ -189,6 +213,146 @@ static float FTReadActualLevel(id device) {
         float level = _strobeOn ? _strobeLevel : 0.0f;
         [self sendLevelLocked:level];
         _currentLevel = level;
+    }
+}
+
+#pragma mark - Notification flash
+
+- (void)stopNotifyTimerLocked {
+    if (_notifyTimer) {
+        dispatch_source_cancel(_notifyTimer);
+        _notifyTimer = nil;
+    }
+}
+
+- (void)stopNotificationFlashLocked {
+    if (!_notifyFlashing) return;
+    [self sendLevelLocked:0.0f];
+    _currentLevel = 0.0f;
+    _notifyFlashing = NO;
+    _notifyOn = NO;
+    [self stopNotifyTimerLocked];
+    _device = nil;
+}
+
+- (id)sharedFlashlightDeviceLocked {
+    if (_device) return _device;
+    Class controllerClass = NSClassFromString(@"SBUIFlashlightController");
+    if (controllerClass) {
+        SEL sharedSel = sel_registerName("sharedInstance");
+        if ([controllerClass respondsToSelector:sharedSel]) {
+            id controller = ((id (*)(id, SEL))objc_msgSend)((id)controllerClass, sharedSel);
+            if (controller) {
+                Ivar ivar = class_getInstanceVariable(controllerClass, "_flashlight");
+                if (ivar) {
+                    id device = object_getIvar(controller, ivar);
+                    if (device) return device;
+                }
+            }
+        }
+    }
+    if (!_fallbackFlashlight) {
+        Class avClass = NSClassFromString(@"AVFlashlight");
+        if (avClass) {
+            SEL allocSel = sel_registerName("alloc");
+            SEL initSel = sel_registerName("init");
+            id allocated = ((id (*)(id, SEL))objc_msgSend)((id)avClass, allocSel);
+            if (allocated) {
+                _fallbackFlashlight = ((id (*)(id, SEL))objc_msgSend)(allocated, initSel);
+            }
+        }
+    }
+    return _fallbackFlashlight;
+}
+
+- (void)startNotifyTimerLocked {
+    [self stopNotifyTimerLocked];
+    if (!_notifyFlashing || _notifyFrequency <= 0.0) return;
+    double halfPeriod = 0.5 / _notifyFrequency;
+    uint64_t interval = (uint64_t)(halfPeriod * (double)NSEC_PER_SEC);
+    if (interval < 1000000ULL) interval = 1000000ULL;
+    dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, _queue);
+    if (!timer) return;
+    __weak typeof(self) weakSelf = self;
+    dispatch_source_set_timer(timer,
+                              dispatch_time(DISPATCH_TIME_NOW, (int64_t)interval),
+                              interval,
+                              (uint64_t)(NSEC_PER_SEC / 1000));
+    dispatch_source_set_event_handler(timer, ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        [strongSelf notifyFlashTick];
+    });
+    _notifyTimer = timer;
+    dispatch_resume(timer);
+}
+
+- (void)notifyFlashTick {
+    @synchronized (self) {
+        if (!_notifyFlashing || !_device) return;
+        if (_notifyOn) {
+            _notifyOn = NO;
+            [self sendLevelLocked:0.0f];
+            _currentLevel = 0.0f;
+            if (_notifyRemaining <= 1) {
+                _notifyFlashing = NO;
+                [self stopNotifyTimerLocked];
+                _device = nil;
+            }
+            return;
+        }
+        if (_notifyRemaining > 1) {
+            _notifyRemaining--;
+        }
+        _notifyOn = YES;
+        [self sendLevelLocked:_notifyLevel];
+        _currentLevel = _notifyLevel;
+    }
+}
+
+- (void)handleIncomingNotificationForSection:(NSString *)section identifier:(NSString *)identifier {
+    if (![section isKindOfClass:[NSString class]] || section.length == 0) return;
+    if (!FTConfigNotifyEnabled()) return;
+
+    if (FTConfigNotifyOnlySelectedApps()) {
+        NSArray<NSString *> *apps = FTConfigNotifyApps();
+        BOOL allowed = NO;
+        for (NSString *app in apps) {
+            if ([app caseInsensitiveCompare:section] == NSOrderedSame) {
+                allowed = YES;
+                break;
+            }
+        }
+        if (!allowed) return;
+    }
+
+    CFTimeInterval now = CACurrentMediaTime();
+    NSString *key = identifier.length ? identifier : section;
+    @synchronized (self) {
+        if (!_recentNotifications) _recentNotifications = [NSMutableDictionary dictionary];
+        NSNumber *seen = _recentNotifications[key];
+        if (seen && (now - seen.doubleValue) < 2.0) return;
+        if (_recentNotifications.count > 200) [_recentNotifications removeAllObjects];
+        _recentNotifications[key] = @(now);
+
+        if (_animating || _strobing || _notifyFlashing) return;
+        id device = [self sharedFlashlightDeviceLocked];
+        if (!device) return;
+        if (FTReadActualLevel(device) > 0.0001f) return; // flashlight already on: don't interfere
+
+        NSInteger count = FTConfigNotifyCount();
+        if (count < 1) count = 1;
+        double frequency = FTConfigNotifyFrequency();
+
+        _device = device;
+        _notifyFlashing = YES;
+        _notifyOn = YES;
+        _notifyRemaining = count;
+        _notifyLevel = 1.0f;
+        _notifyFrequency = frequency;
+        _currentLevel = _notifyLevel;
+        [self sendLevelLocked:_notifyLevel];
+        [self startNotifyTimerLocked];
     }
 }
 
@@ -331,6 +495,12 @@ static float FTReadActualLevel(id device) {
         return gOrigSetLevel(device, @selector(setFlashlightLevel:withError:), level, error);
     }
 
+    @synchronized (self) {
+        if (_notifyFlashing) {
+            [self stopNotificationFlashLocked];
+        }
+    }
+
     if (FTConfigStrobeEnabled()) {
         return [self handleStrobeLevelRequest:level device:device error:error];
     }
@@ -401,6 +571,9 @@ static float FTReadActualLevel(id device) {
     BOOL strobeMode = FTConfigStrobeEnabled();
 
     @synchronized (self) {
+        if (_notifyFlashing) {
+            [self stopNotificationFlashLocked];
+        }
         if (strobeMode || _strobing) {
             _animating = NO;
             _strobing = NO;
@@ -485,6 +658,19 @@ static void FT_observeValueForKeyPath(id self, SEL _cmd, NSString *keyPath, id o
     gOrigObserve(self, _cmd, keyPath, object, change, context);
 }
 
+static void FT_postNotificationWithRequest(id self, SEL _cmd, id request) {
+    if (gOrigPostNotification) gOrigPostNotification(self, _cmd, request);
+    @autoreleasepool {
+        if (![request isKindOfClass:[NCNotificationRequest class]]) return;
+        NCNotificationRequest *note = (NCNotificationRequest *)request;
+        NSString *section = [note sectionIdentifier];
+        NSString *identifier = [note notificationIdentifier];
+        if (section.length > 0) {
+            [[FTTorchAnimator shared] handleIncomingNotificationForSection:section identifier:identifier];
+        }
+    }
+}
+
 static BOOL FTHookInstanceMethod(Class cls, SEL sel, IMP replacement, IMP *outOriginal) {
     if (!cls) return NO;
     Method method = class_getInstanceMethod(cls, sel);
@@ -559,19 +745,99 @@ static void FTInstallHooks(void) {
                              (IMP)FT_observeValueForKeyPath, (IMP *)&gOrigObserve);
     }
 
+    Class notifierClass = FTLoadClass(@"NCNotificationDispatcher",
+        @"/System/Library/PrivateFrameworks/UserNotificationsKit.framework/UserNotificationsKit");
+    if (notifierClass && !gOrigPostNotification) {
+        FTHookInstanceMethod(notifierClass, @selector(postNotificationWithRequest:),
+                             (IMP)FT_postNotificationWithRequest, (IMP *)&gOrigPostNotification);
+    }
+
     BOOL flashlightReady = (gOrigSetLevel != NULL);
     BOOL controllerReady = (controllerClass != NULL && gOrigObserve != NULL);
+    BOOL notifierReady = (notifierClass != NULL && gOrigPostNotification != NULL);
 
-    if (flashlightReady && controllerReady) {
+    if (flashlightReady && controllerReady && notifierReady) {
         gFTHooksComplete = YES;
-        NSLog(@"[FadeTorch] hooks installed (AVFlashlight + SBUIFlashlightController)");
+        NSLog(@"[FadeTorch] hooks installed (AVFlashlight + SBUIFlashlightController + NCNotificationDispatcher)");
     } else {
         FTScheduleHookRetry();
     }
 }
 
+static void FTRefreshInstalledApps(void) {
+    Class workspaceClass = FTLoadClass(@"LSApplicationWorkspace",
+        @"/System/Library/PrivateFrameworks/MobileCoreServices.framework/MobileCoreServices");
+    if (!workspaceClass) return;
+    SEL defaultSel = sel_registerName("defaultWorkspace");
+    if (![workspaceClass respondsToSelector:defaultSel]) return;
+    id workspace = ((id (*)(id, SEL))objc_msgSend)((id)workspaceClass, defaultSel);
+    if (!workspace) return;
+    SEL allSel = sel_registerName("allInstalledApplications");
+    if (![workspace respondsToSelector:allSel]) return;
+    id listObject = ((id (*)(id, SEL))objc_msgSend)(workspace, allSel);
+    if (![listObject isKindOfClass:[NSArray class]]) return;
+
+    NSMutableArray<NSDictionary *> *apps = [NSMutableArray array];
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
+    for (id proxy in (NSArray *)listObject) {
+        @autoreleasepool {
+            SEL bidSel = sel_registerName("bundleIdentifier");
+            if (![proxy respondsToSelector:bidSel]) continue;
+            id bidObject = ((id (*)(id, SEL))objc_msgSend)(proxy, bidSel);
+            if (![bidObject isKindOfClass:[NSString class]]) continue;
+            NSString *bundleID = (NSString *)bidObject;
+            if (bundleID.length == 0 || [seen containsObject:bundleID]) continue;
+
+            BOOL keep = NO;
+            SEL typeSel = sel_registerName("applicationType");
+            if ([proxy respondsToSelector:typeSel]) {
+                id typeObject = ((id (*)(id, SEL))objc_msgSend)(proxy, typeSel);
+                if ([typeObject isKindOfClass:[NSString class]] &&
+                    [(NSString *)typeObject isEqualToString:@"User"] &&
+                    ![bundleID hasPrefix:@"com.apple."]) {
+                    keep = YES;
+                }
+            }
+            if ([bundleID isEqualToString:@"com.apple.MobileSMS"]) keep = YES;
+            if (!keep) continue;
+
+            NSString *name = nil;
+            SEL shortSel = sel_registerName("localizedShortName");
+            if ([proxy respondsToSelector:shortSel]) {
+                id value = ((id (*)(id, SEL))objc_msgSend)(proxy, shortSel);
+                if ([value isKindOfClass:[NSString class]] && [(NSString *)value length] > 0) name = value;
+            }
+            if (name.length == 0) {
+                SEL nameSel = sel_registerName("localizedName");
+                if ([proxy respondsToSelector:nameSel]) {
+                    id value = ((id (*)(id, SEL))objc_msgSend)(proxy, nameSel);
+                    if ([value isKindOfClass:[NSString class]] && [(NSString *)value length] > 0) name = value;
+                }
+            }
+            if (name.length == 0) name = bundleID;
+            [seen addObject:bundleID];
+            [apps addObject:@{@"id": bundleID, @"name": name}];
+        }
+    }
+
+    [apps sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+        return [a[@"name"] localizedCaseInsensitiveCompare:b[@"name"]];
+    }];
+
+    id oldValue = FTConfigObject(@"installedApps");
+    if ([oldValue isKindOfClass:[NSArray class]] && [(NSArray *)oldValue isEqualToArray:apps]) return;
+    FTConfigSetObject(@"installedApps", apps);
+    NSLog(@"[FadeTorch] installed app list updated (%lu apps)", (unsigned long)apps.count);
+}
+
 __attribute__((constructor)) static void FadeTorchInitialize(void) {
     @autoreleasepool {
         FTInstallHooks();
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)),
+                       dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            @autoreleasepool {
+                FTRefreshInstalledApps();
+            }
+        });
     }
 }

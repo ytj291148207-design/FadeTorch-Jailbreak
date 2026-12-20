@@ -12,6 +12,12 @@ static const double FTDefaultDuration = 0.8;
 static const double FTMinStrobeFrequency = 1.0;
 static const double FTMaxStrobeFrequency = 15.0;
 static const double FTDefaultStrobeFrequency = 5.0;
+static const double FTMinNotifyFrequency = 1.0;
+static const double FTMaxNotifyFrequency = 15.0;
+static const double FTDefaultNotifyFrequency = 5.0;
+static const NSInteger FTMinNotifyCount = 1;
+static const NSInteger FTMaxNotifyCount = 10;
+static const NSInteger FTDefaultNotifyCount = 3;
 
 static NSDictionary *FTFileDictionary(NSString *path) {
     id value = [NSDictionary dictionaryWithContentsOfFile:path];
@@ -104,4 +110,40 @@ double FTConfigStrobeFrequency(void) {
     if (value < FTMinStrobeFrequency) return FTMinStrobeFrequency;
     if (value > FTMaxStrobeFrequency) return FTMaxStrobeFrequency;
     return value;
+}
+
+BOOL FTConfigNotifyEnabled(void) {
+    return FTConfigBool(@"notifyEnabled", NO);
+}
+
+double FTConfigNotifyFrequency(void) {
+    double value = FTConfigDouble(@"notifyFrequency", FTDefaultNotifyFrequency);
+    if (!isfinite(value) || value <= 0.0) return FTDefaultNotifyFrequency;
+    if (value < FTMinNotifyFrequency) return FTMinNotifyFrequency;
+    if (value > FTMaxNotifyFrequency) return FTMaxNotifyFrequency;
+    return value;
+}
+
+NSInteger FTConfigNotifyCount(void) {
+    NSInteger value = FTConfigInteger(@"notifyCount", FTDefaultNotifyCount);
+    if (value < FTMinNotifyCount) return FTMinNotifyCount;
+    if (value > FTMaxNotifyCount) return FTMaxNotifyCount;
+    return value;
+}
+
+BOOL FTConfigNotifyOnlySelectedApps(void) {
+    return FTConfigBool(@"notifyOnlySelectedApps", NO);
+}
+
+NSArray<NSString *> *FTConfigNotifyApps(void) {
+    id value = FTConfigObject(@"notifyApps");
+    if (![value isKindOfClass:[NSArray class]]) return @[];
+    NSMutableArray<NSString *> *result = [NSMutableArray array];
+    for (id item in (NSArray *)value) {
+        if (![item isKindOfClass:[NSString class]]) continue;
+        NSString *bundleID = [(NSString *)item stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (bundleID.length == 0) continue;
+        if (![result containsObject:bundleID]) [result addObject:bundleID];
+    }
+    return [result copy];
 }

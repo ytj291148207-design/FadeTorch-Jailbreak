@@ -13,13 +13,13 @@
 	<key>CFBundleName</key>
 	<string>FadeTorchPrefs</string>
 	<key>CFBundleDisplayName</key>
-	<string>柔光手电筒</string>
+	<string>手电筒调试</string>
 	<key>CFBundlePackageType</key>
 	<string>BNDL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.2.0</string>
+	<string>1.3.0</string>
 	<key>CFBundleVersion</key>
-	<string>120</string>
+	<string>130</string>
 	<key>CFBundleSignature</key>
 	<string>????</string>
 	<key>NSPrincipalClass</key>

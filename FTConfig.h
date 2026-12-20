@@ -22,4 +22,11 @@ double FTConfigOffDuration(void);
 BOOL FTConfigStrobeEnabled(void);
 double FTConfigStrobeFrequency(void);
 
+/// Notification flash ("通知闪烁").
+BOOL FTConfigNotifyEnabled(void);
+double FTConfigNotifyFrequency(void);
+NSInteger FTConfigNotifyCount(void);
+BOOL FTConfigNotifyOnlySelectedApps(void);
+NSArray<NSString *> *FTConfigNotifyApps(void);
+
 NS_ASSUME_NONNULL_END
