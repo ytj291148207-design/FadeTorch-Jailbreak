@@ -135,11 +135,12 @@ static float FTReadActualLevel(id device) {
 
 - (void)settingsDidChange {
     @synchronized (self) {
-        if (_notifyFlashing && !FTConfigNotifyEnabled()) {
+        BOOL pluginEnabled = FTConfigPluginEnabled();
+        if (_notifyFlashing && (!pluginEnabled || !FTConfigNotifyEnabled())) {
             [self stopNotificationFlashLocked];
         }
         if (!_strobing) return;
-        if (!FTConfigStrobeEnabled()) {
+        if (!pluginEnabled || !FTConfigStrobeEnabled()) {
             // Strobe mode was switched off while the light was flashing:
             // stop the timer and leave the LED steady at the current target level.
             [self stopStrobeTimerLocked];
@@ -152,7 +153,16 @@ static float FTReadActualLevel(id device) {
         double frequency = FTConfigStrobeFrequency();
         if (fabs(frequency - _strobeFrequency) < 0.001) return;
         _strobeFrequency = frequency;
-        [self startStrobeTimerLocked];
+        if (frequency <= 0.0) {
+            [self stopStrobeTimerLocked];
+            if (!_strobeOn) {
+                _strobeOn = YES;
+                [self sendLevelLocked:_strobeLevel];
+                _currentLevel = _strobeLevel;
+            }
+        } else {
+            [self startStrobeTimerLocked];
+        }
     }
 }
 
@@ -312,6 +322,7 @@ static float FTReadActualLevel(id device) {
 
 - (void)handleIncomingNotificationForSection:(NSString *)section identifier:(NSString *)identifier {
     if (![section isKindOfClass:[NSString class]] || section.length == 0) return;
+    if (!FTConfigPluginEnabled()) return;
     if (!FTConfigNotifyEnabled()) return;
 
     if (FTConfigNotifyOnlySelectedApps()) {
@@ -341,8 +352,8 @@ static float FTReadActualLevel(id device) {
         if (FTReadActualLevel(device) > 0.0001f) return; // flashlight already on: don't interfere
 
         NSInteger count = FTConfigNotifyCount();
-        if (count < 1) count = 1;
         double frequency = FTConfigNotifyFrequency();
+        if (count <= 0 || frequency <= 0.0) return; // 0 Hz or 0 times = no flashing
 
         _device = device;
         _notifyFlashing = YES;
@@ -477,7 +488,12 @@ static float FTReadActualLevel(id device) {
         } else {
             if (fabs(frequency - _strobeFrequency) >= 0.001) {
                 _strobeFrequency = frequency;
-                [self startStrobeTimerLocked];
+                if (frequency <= 0.0) {
+                    [self stopStrobeTimerLocked];
+                    _strobeOn = YES;
+                } else {
+                    [self startStrobeTimerLocked];
+                }
             }
             if (_strobeOn) {
                 [self sendLevelLocked:level];
@@ -492,6 +508,18 @@ static float FTReadActualLevel(id device) {
     if (!gOrigSetLevel) return NO;
     if (!isfinite(level) || level < 0.0f || level > 1.0f) {
         // Includes FLT_MAX ("query current level") and invalid values: pass through.
+        return gOrigSetLevel(device, @selector(setFlashlightLevel:withError:), level, error);
+    }
+
+    if (!FTConfigPluginEnabled()) {
+        @synchronized (self) {
+            if (_notifyFlashing) [self stopNotificationFlashLocked];
+            if (_animating) [self stopAnimationLocked];
+            if (_strobing) [self stopStrobeLocked];
+            _device = device;
+            _currentLevel = level;
+            _targetLevel = level;
+        }
         return gOrigSetLevel(device, @selector(setFlashlightLevel:withError:), level, error);
     }
 
@@ -571,6 +599,25 @@ static float FTReadActualLevel(id device) {
     BOOL strobeMode = FTConfigStrobeEnabled();
 
     @synchronized (self) {
+        if (!FTConfigPluginEnabled()) {
+            _animating = NO;
+            _strobing = NO;
+            _strobeOn = NO;
+            _notifyFlashing = NO;
+            _notifyOn = NO;
+            _powerOffPending = NO;
+            _currentLevel = 0.0f;
+            _device = device;
+            [self stopTimerLocked];
+            [self stopStrobeTimerLocked];
+            [self stopNotifyTimerLocked];
+            if (gOrigSetLevel) {
+                gOrigSetLevel(device, @selector(setFlashlightLevel:withError:), 0.0f, NULL);
+            }
+            _device = nil;
+            gOrigPowerOff(device, @selector(turnPowerOff));
+            return;
+        }
         if (_notifyFlashing) {
             [self stopNotificationFlashLocked];
         }

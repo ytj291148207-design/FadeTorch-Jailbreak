@@ -26,18 +26,8 @@ repack_binary "$root/Library/MobileSubstrate/DynamicLibraries/FadeTorch.dylib" \
 
 repack_binary "$root/Library/PreferenceBundles/FadeTorchPrefs.bundle/FadeTorchPrefs" \
     '@loader_path/.jbroot/Library/PreferenceBundles/FadeTorchPrefs.bundle/FadeTorchPrefs'
-# The PreferenceLoader icon paths are absolute (/var/jb/... in the rootless
-# package); strip the /var/jb prefix for the roothide layout.
-plist="$root/Library/PreferenceLoader/Preferences/FadeTorch.plist"
-if [[ -f "$plist" ]]; then
-    tmp_plist="$(mktemp)"
-    plutil -convert xml1 -o "$tmp_plist" "$plist"
-    sed -i.bak 's#/var/jb/Library/PreferenceLoader/Preferences/#/Library/PreferenceLoader/Preferences/#g' "$tmp_plist"
-    plutil -convert binary1 -o "$plist" "$tmp_plist"
-    rm -f "$tmp_plist" "$tmp_plist.bak"
-fi
 
-sed -i.bak 's/^Architecture:.*/Architecture: iphoneos-arm64e/; s/^Version:.*/Version: 1.3.0+roothide.1/' "$root/DEBIAN/control"
+sed -i.bak 's/^Architecture:.*/Architecture: iphoneos-arm64e/; s/^Version:.*/Version: 1.4.0+roothide.1/' "$root/DEBIAN/control"
 rm -f "$root/DEBIAN/control.bak"
 mkdir -p "$(dirname "$dst")"
 dpkg-deb -Zlzma --root-owner-group -b "$root" "$dst" || dpkg-deb -Zgzip --root-owner-group -b "$root" "$dst"

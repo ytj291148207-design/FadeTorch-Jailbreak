@@ -14,6 +14,8 @@ BOOL FTConfigBool(NSString *key, BOOL fallback);
 void FTConfigSetObject(NSString *key, id value);
 NSMutableDictionary *FTConfigDictionary(void);
 
+BOOL FTConfigPluginEnabled(void);
+
 BOOL FTConfigEnabled(void);
 double FTConfigOnDuration(void);
 double FTConfigOffDuration(void);

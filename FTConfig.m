@@ -9,13 +9,13 @@ static NSString *const FTLegacyPath = @"/var/mobile/Library/Preferences/com.mini
 static const double FTMinDuration = 0.1;
 static const double FTMaxDuration = 3.0;
 static const double FTDefaultDuration = 0.8;
-static const double FTMinStrobeFrequency = 1.0;
+static const double FTMinStrobeFrequency = 0.0;
 static const double FTMaxStrobeFrequency = 15.0;
 static const double FTDefaultStrobeFrequency = 5.0;
-static const double FTMinNotifyFrequency = 1.0;
+static const double FTMinNotifyFrequency = 0.0;
 static const double FTMaxNotifyFrequency = 15.0;
 static const double FTDefaultNotifyFrequency = 5.0;
-static const NSInteger FTMinNotifyCount = 1;
+static const NSInteger FTMinNotifyCount = 0;
 static const NSInteger FTMaxNotifyCount = 10;
 static const NSInteger FTDefaultNotifyCount = 3;
 
@@ -88,6 +88,10 @@ static double FTClampDuration(double value) {
     return value;
 }
 
+BOOL FTConfigPluginEnabled(void) {
+    return FTConfigBool(@"pluginEnabled", YES);
+}
+
 BOOL FTConfigEnabled(void) {
     return FTConfigBool(@"enabled", YES);
 }
@@ -106,7 +110,7 @@ BOOL FTConfigStrobeEnabled(void) {
 
 double FTConfigStrobeFrequency(void) {
     double value = FTConfigDouble(@"strobeFrequency", FTDefaultStrobeFrequency);
-    if (!isfinite(value) || value <= 0.0) return FTDefaultStrobeFrequency;
+    if (!isfinite(value) || value < 0.0) return FTDefaultStrobeFrequency;
     if (value < FTMinStrobeFrequency) return FTMinStrobeFrequency;
     if (value > FTMaxStrobeFrequency) return FTMaxStrobeFrequency;
     return value;
@@ -118,7 +122,7 @@ BOOL FTConfigNotifyEnabled(void) {
 
 double FTConfigNotifyFrequency(void) {
     double value = FTConfigDouble(@"notifyFrequency", FTDefaultNotifyFrequency);
-    if (!isfinite(value) || value <= 0.0) return FTDefaultNotifyFrequency;
+    if (!isfinite(value) || value < 0.0) return FTDefaultNotifyFrequency;
     if (value < FTMinNotifyFrequency) return FTMinNotifyFrequency;
     if (value > FTMaxNotifyFrequency) return FTMaxNotifyFrequency;
     return value;

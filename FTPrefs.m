@@ -14,16 +14,12 @@
 
 static const float FTMinSliderValue = 0.1f;
 static const float FTMaxSliderValue = 3.0f;
-static const float FTDefaultSliderValue = 0.8f;
-static const float FTMinStrobeFrequency = 1.0f;
+static const float FTMinStrobeFrequency = 0.0f;
 static const float FTMaxStrobeFrequency = 15.0f;
-static const float FTDefaultStrobeFrequency = 5.0f;
-static const float FTMinNotifyFrequency = 1.0f;
+static const float FTMinNotifyFrequency = 0.0f;
 static const float FTMaxNotifyFrequency = 15.0f;
-static const float FTDefaultNotifyFrequency = 5.0f;
-static const float FTMinNotifyCount = 1.0f;
+static const float FTMinNotifyCount = 0.0f;
 static const float FTMaxNotifyCount = 10.0f;
-static const float FTDefaultNotifyCount = 3.0f;
 static const char *FTSettingsChangedNotification = "com.ntonia.fadetorch.settingschanged";
 
 static UIColor *FTAccentBlue(void) {
@@ -44,6 +40,7 @@ static void FTPostSettingsChanged(void) {
 
 @interface FTPreferencesController : UIViewController
 @property(nonatomic, strong) CAGradientLayer *backgroundGradient;
+@property(nonatomic, strong) UISwitch *pluginSwitch;
 @property(nonatomic, strong) UISwitch *enabledSwitch;
 @property(nonatomic, strong) UISwitch *strobeSwitch;
 @property(nonatomic, strong) UISwitch *notifySwitch;
@@ -59,7 +56,15 @@ static void FTPostSettingsChanged(void) {
 @property(nonatomic, strong) UILabel *notifyCountValueLabel;
 @property(nonatomic, strong) UISlider *notifyCountSlider;
 @property(nonatomic, strong) UILabel *appDetailLabel;
-@property(nonatomic, strong) UIView *durationCard;
+@property(nonatomic, strong) UIView *notifyCard;
+@property(nonatomic, strong) UIView *strobeCard;
+@property(nonatomic, strong) UIView *fadeCard;
+@property(nonatomic, strong) UISelectionFeedbackGenerator *sliderHaptics;
+@property(nonatomic, assign) float lastOnValue;
+@property(nonatomic, assign) float lastOffValue;
+@property(nonatomic, assign) float lastFreqValue;
+@property(nonatomic, assign) float lastNotifyFreqValue;
+@property(nonatomic, assign) NSInteger lastNotifyCount;
 @end
 
 @implementation FTPreferencesController
@@ -250,6 +255,8 @@ static UIImage *FTLoadHeroImage(void) {
     [super viewDidLoad];
     self.title = @"手电筒调试";
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
+    self.sliderHaptics = [UISelectionFeedbackGenerator new];
+    [self.sliderHaptics prepare];
 
     CAGradientLayer *gradient = [CAGradientLayer layer];
     gradient.colors = @[
@@ -278,11 +285,11 @@ static UIImage *FTLoadHeroImage(void) {
         [scrollView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [scrollView.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
         [scrollView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-        [stack.leadingAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.leadingAnchor constant:16.0],
-        [stack.trailingAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.trailingAnchor constant:-16.0],
-        [stack.topAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.topAnchor constant:10.0],
+        [stack.leadingAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.leadingAnchor constant:30.0],
+        [stack.trailingAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.trailingAnchor constant:-30.0],
+        [stack.topAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.topAnchor constant:8.0],
         [stack.bottomAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.bottomAnchor constant:-28.0],
-        [stack.widthAnchor constraintEqualToAnchor:scrollView.frameLayoutGuide.widthAnchor constant:-32.0]
+        [stack.widthAnchor constraintEqualToAnchor:scrollView.frameLayoutGuide.widthAnchor constant:-60.0]
     ]];
 
     // MARK: Centered hero
@@ -312,7 +319,7 @@ static UIImage *FTLoadHeroImage(void) {
     [hero addArrangedSubview:titleLabel];
 
     NSBundle *selfBundle = [NSBundle bundleForClass:[self class]];
-    NSString *version = selfBundle.infoDictionary[@"CFBundleShortVersionString"] ?: @"1.3.0";
+    NSString *version = selfBundle.infoDictionary[@"CFBundleShortVersionString"] ?: @"1.4.0";
     UILabel *meta = FTMakeLabel([NSString stringWithFormat:@"版本 %@ · 作者 Ntonia", version],
                                 [UIFont systemFontOfSize:13.5 weight:UIFontWeightRegular], FTTextSecondary());
     meta.textAlignment = NSTextAlignmentCenter;
@@ -320,47 +327,26 @@ static UIImage *FTLoadHeroImage(void) {
     [hero addArrangedSubview:meta];
 
     [stack addArrangedSubview:hero];
-    [stack setCustomSpacing:18.0 afterView:hero];
+    [stack setCustomSpacing:16.0 afterView:hero];
 
-    // MARK: Mode card
-    UIStackView *modeStack = FTMakeVerticalStack(16.0);
+    // MARK: Card 1 — master switch
+    self.pluginSwitch = FTMakeSwitch(self, @selector(pluginChanged:));
+    UIStackView *pluginStack = FTMakeVerticalStack(0.0);
+    [pluginStack addArrangedSubview:[self switchRowWithTitle:@"插件开启" toggle:self.pluginSwitch]];
+    [stack addArrangedSubview:[self cardWithContent:pluginStack]];
 
-    self.enabledSwitch = FTMakeSwitch(self, @selector(enabledChanged:));
-    [modeStack addArrangedSubview:[self switchRowWithTitle:@"启用缓亮缓灭" toggle:self.enabledSwitch]];
-
-    self.strobeSwitch = FTMakeSwitch(self, @selector(strobeChanged:));
-    [modeStack addArrangedSubview:[self switchRowWithTitle:@"闪光灯模式" toggle:self.strobeSwitch]];
-
-    self.freqValueLabel = FTMakeValueLabel(@"5.0 Hz");
-    self.freqSlider = FTMakeSlider(FTMinStrobeFrequency, FTMaxStrobeFrequency, self, @selector(freqSliderChanged:));
-    [modeStack addArrangedSubview:[self sliderBlockWithTitle:@"闪光频率"
-                                                  valueLabel:self.freqValueLabel
-                                                      slider:self.freqSlider]];
-    [stack addArrangedSubview:[self cardWithContent:modeStack]];
-
-    // MARK: Fade duration card
-    UIStackView *durationStack = FTMakeVerticalStack(16.0);
-
-    self.onValueLabel = FTMakeValueLabel(@"0.8 秒");
-    self.onSlider = FTMakeSlider(FTMinSliderValue, FTMaxSliderValue, self, @selector(onSliderChanged:));
-    [durationStack addArrangedSubview:[self sliderBlockWithTitle:@"渐亮时长"
-                                                       valueLabel:self.onValueLabel
-                                                           slider:self.onSlider]];
-
-    self.offValueLabel = FTMakeValueLabel(@"0.8 秒");
-    self.offSlider = FTMakeSlider(FTMinSliderValue, FTMaxSliderValue, self, @selector(offSliderChanged:));
-    [durationStack addArrangedSubview:[self sliderBlockWithTitle:@"渐暗时长"
-                                                       valueLabel:self.offValueLabel
-                                                           slider:self.offSlider]];
-
-    self.durationCard = [self cardWithContent:durationStack];
-    [stack addArrangedSubview:self.durationCard];
-
-    // MARK: Notification flash card
+    // MARK: Card 2 — notification flash
     UIStackView *notifyStack = FTMakeVerticalStack(16.0);
 
     self.notifySwitch = FTMakeSwitch(self, @selector(notifyChanged:));
     [notifyStack addArrangedSubview:[self switchRowWithTitle:@"通知闪烁" toggle:self.notifySwitch]];
+
+    self.notifyOnlySwitch = FTMakeSwitch(self, @selector(notifyOnlyChanged:));
+    [notifyStack addArrangedSubview:[self switchRowWithTitle:@"指定app" toggle:self.notifyOnlySwitch]];
+
+    self.appDetailLabel = FTMakeValueLabel(@"已选 0 个");
+    self.appDetailLabel.textColor = FTAccentBlue();
+    [notifyStack addArrangedSubview:[self navigationRowWithTitle:@"选择app" detailLabel:self.appDetailLabel]];
 
     self.notifyFreqValueLabel = FTMakeValueLabel(@"5.0 Hz");
     self.notifyFreqSlider = FTMakeSlider(FTMinNotifyFrequency, FTMaxNotifyFrequency, self, @selector(notifyFreqSliderChanged:));
@@ -374,31 +360,49 @@ static UIImage *FTLoadHeroImage(void) {
                                                      valueLabel:self.notifyCountValueLabel
                                                          slider:self.notifyCountSlider]];
 
-    self.notifyOnlySwitch = FTMakeSwitch(self, @selector(notifyOnlyChanged:));
-    [notifyStack addArrangedSubview:[self switchRowWithTitle:@"仅指定 App" toggle:self.notifyOnlySwitch]];
+    self.notifyCard = [self cardWithContent:notifyStack];
+    [stack addArrangedSubview:self.notifyCard];
 
-    self.appDetailLabel = FTMakeValueLabel(@"已选 0 个");
-    self.appDetailLabel.textColor = FTAccentBlue();
-    [notifyStack addArrangedSubview:[self navigationRowWithTitle:@"指定 App" detailLabel:self.appDetailLabel]];
+    // MARK: Card 3 — strobe mode
+    UIStackView *strobeStack = FTMakeVerticalStack(16.0);
 
-    [stack addArrangedSubview:[self cardWithContent:notifyStack]];
+    self.strobeSwitch = FTMakeSwitch(self, @selector(strobeChanged:));
+    [strobeStack addArrangedSubview:[self switchRowWithTitle:@"闪光灯模式" toggle:self.strobeSwitch]];
 
-    // MARK: Reset card
-    UIButton *resetButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    resetButton.translatesAutoresizingMaskIntoConstraints = NO;
-    [resetButton setTitle:@"恢复默认设置" forState:UIControlStateNormal];
-    resetButton.titleLabel.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightSemibold];
-    [resetButton setTitleColor:FTAccentBlue() forState:UIControlStateNormal];
-    [resetButton addTarget:self action:@selector(resetSettings) forControlEvents:UIControlEventTouchUpInside];
-    [resetButton.heightAnchor constraintEqualToConstant:26.0].active = YES;
-    UIStackView *resetStack = FTMakeVerticalStack(0.0);
-    [resetStack addArrangedSubview:resetButton];
-    [stack addArrangedSubview:[self cardWithContent:resetStack]];
-    [stack setCustomSpacing:10.0 afterView:stack.arrangedSubviews.lastObject];
+    self.freqValueLabel = FTMakeValueLabel(@"5.0 Hz");
+    self.freqSlider = FTMakeSlider(FTMinStrobeFrequency, FTMaxStrobeFrequency, self, @selector(freqSliderChanged:));
+    [strobeStack addArrangedSubview:[self sliderBlockWithTitle:@"闪光频率"
+                                                     valueLabel:self.freqValueLabel
+                                                         slider:self.freqSlider]];
+
+    self.strobeCard = [self cardWithContent:strobeStack];
+    [stack addArrangedSubview:self.strobeCard];
+
+    // MARK: Card 4 — fade mode
+    UIStackView *fadeStack = FTMakeVerticalStack(16.0);
+
+    self.enabledSwitch = FTMakeSwitch(self, @selector(enabledChanged:));
+    [fadeStack addArrangedSubview:[self switchRowWithTitle:@"缓亮缓灭模式" toggle:self.enabledSwitch]];
+
+    self.onValueLabel = FTMakeValueLabel(@"0.8 秒");
+    self.onSlider = FTMakeSlider(FTMinSliderValue, FTMaxSliderValue, self, @selector(onSliderChanged:));
+    [fadeStack addArrangedSubview:[self sliderBlockWithTitle:@"缓亮时长"
+                                                   valueLabel:self.onValueLabel
+                                                       slider:self.onSlider]];
+
+    self.offValueLabel = FTMakeValueLabel(@"0.8 秒");
+    self.offSlider = FTMakeSlider(FTMinSliderValue, FTMaxSliderValue, self, @selector(offSliderChanged:));
+    [fadeStack addArrangedSubview:[self sliderBlockWithTitle:@"缓灭时长"
+                                                   valueLabel:self.offValueLabel
+                                                       slider:self.offSlider]];
+
+    self.fadeCard = [self cardWithContent:fadeStack];
+    [stack addArrangedSubview:self.fadeCard];
+    [stack setCustomSpacing:8.0 afterView:self.fadeCard];
 
     // MARK: Footer notes
-    UILabel *footer = FTMakeLabel(@"· 缓亮缓灭与闪光灯模式二选一，开启一个会自动关闭另一个。\n· 通知闪烁：收到通知时，手电筒按设定频率闪烁设定次数后自动熄灭；手电筒已开启时不会打断。\n· 开启「仅指定 App」后，只有「指定 App」中勾选的 App 通知才会触发闪烁。\n· 设置即时保存，无需 Respring；适用于控制中心、锁屏手电筒按钮、背部轻点等入口。",
-                                  [UIFont systemFontOfSize:12.5 weight:UIFontWeightRegular], FTTextSecondary());
+    UILabel *footer = FTMakeLabel(@"· 「插件开启」为总开关，关闭后所有功能暂停，恢复系统默认表现。\n· 缓亮缓灭模式与闪光灯模式二选一，开启一个会自动关闭另一个。\n· 通知闪烁：手电筒关闭时收到通知按设定频率闪烁指定次数后自动熄灭；手电筒已开启时不会打断。\n· 开启「指定app」后，只有「选择app」中勾选的 App 通知才会触发闪烁。\n· 设置即时保存，无需 Respring。",
+                                  [UIFont systemFontOfSize:12.0 weight:UIFontWeightRegular], FTTextSecondary());
     footer.numberOfLines = 0;
     [stack addArrangedSubview:footer];
 
@@ -407,6 +411,8 @@ static UIImage *FTLoadHeroImage(void) {
 }
 
 - (void)reloadSettings {
+    self.pluginSwitch.on = FTConfigPluginEnabled();
+
     BOOL fade = FTConfigEnabled();
     BOOL strobe = FTConfigStrobeEnabled();
     if (fade && strobe) {
@@ -421,35 +427,47 @@ static UIImage *FTLoadHeroImage(void) {
     float onDuration = (float)FTConfigOnDuration();
     self.onSlider.value = onDuration;
     self.onValueLabel.text = [NSString stringWithFormat:@"%.1f 秒", onDuration];
+    self.lastOnValue = onDuration;
 
     float offDuration = (float)FTConfigOffDuration();
     self.offSlider.value = offDuration;
     self.offValueLabel.text = [NSString stringWithFormat:@"%.1f 秒", offDuration];
+    self.lastOffValue = offDuration;
 
     float frequency = (float)FTConfigStrobeFrequency();
     self.freqSlider.value = frequency;
     self.freqValueLabel.text = [NSString stringWithFormat:@"%.1f Hz", frequency];
+    self.lastFreqValue = frequency;
 
     float notifyFrequency = (float)FTConfigNotifyFrequency();
     self.notifyFreqSlider.value = notifyFrequency;
     self.notifyFreqValueLabel.text = [NSString stringWithFormat:@"%.1f Hz", notifyFrequency];
+    self.lastNotifyFreqValue = notifyFrequency;
 
     NSInteger notifyCount = FTConfigNotifyCount();
     self.notifyCountSlider.value = (float)notifyCount;
     self.notifyCountValueLabel.text = [NSString stringWithFormat:@"%ld 次", (long)notifyCount];
+    self.lastNotifyCount = notifyCount;
 
-    [self updateModeAppearance];
+    [self updateCardAppearance];
     [self updateAppCount];
 }
 
-- (void)updateModeAppearance {
-    BOOL strobe = self.strobeSwitch.isOn;
-    self.durationCard.alpha = strobe ? 0.55 : 1.0;
+- (void)updateCardAppearance {
+    BOOL pluginOn = self.pluginSwitch.isOn;
+    self.notifyCard.alpha = pluginOn ? 1.0 : 0.45;
+    self.strobeCard.alpha = pluginOn ? 1.0 : 0.45;
+    self.fadeCard.alpha = pluginOn ? (self.strobeSwitch.isOn ? 0.55 : 1.0) : 0.45;
 }
 
 - (void)updateAppCount {
     NSArray<NSString *> *apps = FTConfigNotifyApps();
     self.appDetailLabel.text = [NSString stringWithFormat:@"已选 %lu 个", (unsigned long)apps.count];
+}
+
+- (void)fireStepHaptic {
+    [self.sliderHaptics selectionChanged];
+    [self.sliderHaptics prepare];
 }
 
 static float FTRoundedDuration(UISlider *slider) {
@@ -467,13 +485,19 @@ static NSInteger FTRoundedNotifyCount(UISlider *slider) {
     return (NSInteger)roundf(value);
 }
 
+- (void)pluginChanged:(UISwitch *)sender {
+    FTConfigSetObject(@"pluginEnabled", @(sender.isOn));
+    [self updateCardAppearance];
+    FTPostSettingsChanged();
+}
+
 - (void)enabledChanged:(UISwitch *)sender {
     if (sender.isOn && self.strobeSwitch.isOn) {
         self.strobeSwitch.on = NO;
         FTConfigSetObject(@"strobeEnabled", @(NO));
     }
     FTConfigSetObject(@"enabled", @(sender.isOn));
-    [self updateModeAppearance];
+    [self updateCardAppearance];
     FTPostSettingsChanged();
 }
 
@@ -483,7 +507,7 @@ static NSInteger FTRoundedNotifyCount(UISlider *slider) {
         FTConfigSetObject(@"enabled", @(NO));
     }
     FTConfigSetObject(@"strobeEnabled", @(sender.isOn));
-    [self updateModeAppearance];
+    [self updateCardAppearance];
     FTPostSettingsChanged();
 }
 
@@ -501,6 +525,10 @@ static NSInteger FTRoundedNotifyCount(UISlider *slider) {
     float frequency = FTRoundedFrequency(slider, FTMinStrobeFrequency, FTMaxStrobeFrequency);
     slider.value = frequency;
     self.freqValueLabel.text = [NSString stringWithFormat:@"%.1f Hz", frequency];
+    if (fabsf(frequency - self.lastFreqValue) >= 0.01f) {
+        self.lastFreqValue = frequency;
+        [self fireStepHaptic];
+    }
     FTConfigSetObject(@"strobeFrequency", @(frequency));
     FTPostSettingsChanged();
 }
@@ -509,6 +537,10 @@ static NSInteger FTRoundedNotifyCount(UISlider *slider) {
     float frequency = FTRoundedFrequency(slider, FTMinNotifyFrequency, FTMaxNotifyFrequency);
     slider.value = frequency;
     self.notifyFreqValueLabel.text = [NSString stringWithFormat:@"%.1f Hz", frequency];
+    if (fabsf(frequency - self.lastNotifyFreqValue) >= 0.01f) {
+        self.lastNotifyFreqValue = frequency;
+        [self fireStepHaptic];
+    }
     FTConfigSetObject(@"notifyFrequency", @(frequency));
     FTPostSettingsChanged();
 }
@@ -517,6 +549,10 @@ static NSInteger FTRoundedNotifyCount(UISlider *slider) {
     NSInteger count = FTRoundedNotifyCount(slider);
     slider.value = (float)count;
     self.notifyCountValueLabel.text = [NSString stringWithFormat:@"%ld 次", (long)count];
+    if (count != self.lastNotifyCount) {
+        self.lastNotifyCount = count;
+        [self fireStepHaptic];
+    }
     FTConfigSetObject(@"notifyCount", @(count));
     FTPostSettingsChanged();
 }
@@ -525,6 +561,10 @@ static NSInteger FTRoundedNotifyCount(UISlider *slider) {
     float seconds = FTRoundedDuration(slider);
     slider.value = seconds;
     self.onValueLabel.text = [NSString stringWithFormat:@"%.1f 秒", seconds];
+    if (fabsf(seconds - self.lastOnValue) >= 0.01f) {
+        self.lastOnValue = seconds;
+        [self fireStepHaptic];
+    }
     FTConfigSetObject(@"onDuration", @(seconds));
     FTPostSettingsChanged();
 }
@@ -533,6 +573,10 @@ static NSInteger FTRoundedNotifyCount(UISlider *slider) {
     float seconds = FTRoundedDuration(slider);
     slider.value = seconds;
     self.offValueLabel.text = [NSString stringWithFormat:@"%.1f 秒", seconds];
+    if (fabsf(seconds - self.lastOffValue) >= 0.01f) {
+        self.lastOffValue = seconds;
+        [self fireStepHaptic];
+    }
     FTConfigSetObject(@"offDuration", @(seconds));
     FTPostSettingsChanged();
 }
@@ -547,22 +591,6 @@ static NSInteger FTRoundedNotifyCount(UISlider *slider) {
     nav.modalPresentationStyle = UIModalPresentationPageSheet;
     nav.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
     [self presentViewController:nav animated:YES completion:nil];
-}
-
-- (void)resetSettings {
-    FTConfigSetObject(@"enabled", @(YES));
-    FTConfigSetObject(@"strobeEnabled", @(NO));
-    FTConfigSetObject(@"onDuration", @(FTDefaultSliderValue));
-    FTConfigSetObject(@"offDuration", @(FTDefaultSliderValue));
-    FTConfigSetObject(@"strobeFrequency", @(FTDefaultStrobeFrequency));
-    FTConfigSetObject(@"notifyEnabled", @(NO));
-    FTConfigSetObject(@"notifyFrequency", @(FTDefaultNotifyFrequency));
-    FTConfigSetObject(@"notifyCount", @((NSInteger)FTDefaultNotifyCount));
-    FTConfigSetObject(@"notifyOnlySelectedApps", @(NO));
-    FTConfigSetObject(@"notifyApps", @[]);
-    [self reloadSettings];
-    [self updateAppCount];
-    FTPostSettingsChanged();
 }
 
 @end

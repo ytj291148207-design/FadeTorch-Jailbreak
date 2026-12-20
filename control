@@ -1,8 +1,8 @@
 Package: com.ntonia.fadetorch
 Name: 手电筒调试
-Version: 1.3.0
+Version: 1.4.0
 Architecture: iphoneos-arm
-Description: 缓亮缓灭与闪光灯模式二选一；新增通知闪烁（来通知时按设定频率闪烁指定次数，可自定义仅指定 App 触发）。支持控制中心、锁屏手电筒按钮、背部轻点等系统手电筒入口。兼容 iOS 15–17.3.1，无根/隐根通用。
+Description: 插件开启总开关；通知闪烁（频率/次数/指定 App 可调）；缓亮缓灭模式与闪光灯模式二选一，各自频率/时长可调。支持控制中心、锁屏手电筒按钮、背部轻点等系统手电筒入口。兼容 iOS 15–17.3.1，无根/隐根通用。
 Icon: https://raw.githubusercontent.com/ytj291148207-design/FadeTorch-Jailbreak/main/icon.png
 Homepage: https://github.com/ytj291148207-design/FadeTorch-Jailbreak
 Maintainer: Ntonia

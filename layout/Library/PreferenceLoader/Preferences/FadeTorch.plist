@@ -11,11 +11,7 @@
 		<key>detail</key>
 		<string>FTPreferencesController</string>
 		<key>icon</key>
-		<string>/var/jb/Library/PreferenceLoader/Preferences/FadeTorch.png</string>
-		<key>icon2</key>
-		<string>/var/jb/Library/PreferenceLoader/Preferences/FadeTorch@2x.png</string>
-		<key>icon3</key>
-		<string>/var/jb/Library/PreferenceLoader/Preferences/FadeTorch@3x.png</string>
+		<string>FadeTorchIcon.png</string>
 		<key>id</key>
 		<string>FadeTorch</string>
 		<key>isController</key>

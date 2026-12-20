@@ -6,9 +6,10 @@ Outputs:
   tools/icon_masters/FadeTorchBlack_1024.png (master)
   icon.png                                    (Sileo, 512)
   PrefsResources/FadeTorchHero.png            (settings hero, 512)
-  layout/.../Preferences/FadeTorch.png        (Settings, 87px fallback)
-  layout/.../Preferences/FadeTorch@2x.png     (Settings, 58px)
-  layout/.../Preferences/FadeTorch@3x.png     (Settings, 87px)
+  PrefsResources/FadeTorchIcon.png            (Settings, 29px)
+  PrefsResources/FadeTorchIcon@2x.png         (Settings, 58px)
+  PrefsResources/FadeTorchIcon@3x.png         (Settings, 87px)
+  layout/.../Preferences/FadeTorchIcon*.png   (same icons, fallback copy)
 """
 import os
 import numpy as np
@@ -18,6 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "tools", "icon_sources", "flashlight_black.jpg")
 MASTER = os.path.join(ROOT, "tools", "icon_masters", "FadeTorchBlack_1024.png")
 PREFS_DIR = os.path.join(ROOT, "layout", "Library", "PreferenceLoader", "Preferences")
+BUNDLE_RES = os.path.join(ROOT, "PrefsResources")
 S = 1024
 SCALE = 1.30
 Y_OFFSET = -10
@@ -67,9 +69,11 @@ def main():
     out.save(MASTER)
     out.resize((512, 512), Image.LANCZOS).save(os.path.join(ROOT, "icon.png"))
     out.resize((512, 512), Image.LANCZOS).save(os.path.join(ROOT, "PrefsResources", "FadeTorchHero.png"))
-    out.resize((87, 87), Image.LANCZOS).save(os.path.join(PREFS_DIR, "FadeTorch.png"))
-    out.resize((58, 58), Image.LANCZOS).save(os.path.join(PREFS_DIR, "FadeTorch@2x.png"))
-    out.resize((87, 87), Image.LANCZOS).save(os.path.join(PREFS_DIR, "FadeTorch@3x.png"))
+    os.makedirs(BUNDLE_RES, exist_ok=True)
+    for directory in (BUNDLE_RES, PREFS_DIR):
+        out.resize((29, 29), Image.LANCZOS).save(os.path.join(directory, "FadeTorchIcon.png"))
+        out.resize((58, 58), Image.LANCZOS).save(os.path.join(directory, "FadeTorchIcon@2x.png"))
+        out.resize((87, 87), Image.LANCZOS).save(os.path.join(directory, "FadeTorchIcon@3x.png"))
     print("black icons built", out.size)
 
 
