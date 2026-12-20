@@ -1,0 +1,21 @@
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+extern NSString *const FTConfigDomain;
+extern NSString *const FTConfigPath;
+
+/// Reads both CFPreferences and the on-disk plist so SpringBoard sees changes
+/// immediately after the Preferences pane writes them.
+id _Nullable FTConfigObject(NSString *key);
+double FTConfigDouble(NSString *key, double fallback);
+NSInteger FTConfigInteger(NSString *key, NSInteger fallback);
+BOOL FTConfigBool(NSString *key, BOOL fallback);
+void FTConfigSetObject(NSString *key, id value);
+NSMutableDictionary *FTConfigDictionary(void);
+
+BOOL FTConfigEnabled(void);
+double FTConfigOnDuration(void);
+double FTConfigOffDuration(void);
+
+NS_ASSUME_NONNULL_END

@@ -1,0 +1,13 @@
+#!/bin/sh
+set +e
+for root in "" "/var/jb"; do
+  for dir in \
+    "${root}/Library/MobileSubstrate/DynamicLibraries" \
+    "${root}/usr/lib/TweakInject" \
+    "${root}/usr/lib/ellekit"; do
+    rm -f "${dir}/FadeTorch.dylib"
+    rm -f "${dir}/FadeTorch.plist"
+  done
+  rm -rf "${root}/Library/PreferenceBundles/FadeTorchPrefs.bundle"
+done
+exit 0
