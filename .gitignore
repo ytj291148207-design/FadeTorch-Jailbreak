@@ -4,3 +4,8 @@ dist/
 .theos/
 *.deb
 .DS_Store
+
+tools/icon_masters/
+preview/
+__pycache__/
+*.pyc

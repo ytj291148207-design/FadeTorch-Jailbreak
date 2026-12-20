@@ -1,8 +1,10 @@
 #import "FTConfig.h"
 #import <math.h>
 
-NSString *const FTConfigDomain = @"com.minis.fadetorch";
-NSString *const FTConfigPath = @"/var/mobile/Library/Preferences/com.minis.fadetorch.plist";
+NSString *const FTConfigDomain = @"com.ntonia.fadetorch";
+NSString *const FTConfigPath = @"/var/mobile/Library/Preferences/com.ntonia.fadetorch.plist";
+static NSString *const FTLegacyDomain = @"com.minis.fadetorch";
+static NSString *const FTLegacyPath = @"/var/mobile/Library/Preferences/com.minis.fadetorch.plist";
 
 static const double FTMinDuration = 0.1;
 static const double FTMaxDuration = 3.0;
@@ -13,16 +15,22 @@ static NSDictionary *FTFileDictionary(NSString *path) {
     return [value isKindOfClass:[NSDictionary class]] ? value : nil;
 }
 
-static NSDictionary *FTDaemonDictionary(void) {
+static NSDictionary *FTDaemonDictionary(NSString *domain) {
     CFPropertyListRef value = CFPreferencesCopyMultiple(NULL,
-        (__bridge CFStringRef)FTConfigDomain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+        (__bridge CFStringRef)domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
     NSDictionary *dictionary = (__bridge_transfer NSDictionary *)value;
     return [dictionary isKindOfClass:[NSDictionary class]] ? dictionary : nil;
 }
 
 NSMutableDictionary *FTConfigDictionary(void) {
     NSMutableDictionary *result = [NSMutableDictionary dictionary];
-    NSDictionary *daemon = FTDaemonDictionary();
+    // Migrate settings from the 1.0.x bundle id (com.minis.fadetorch) if present.
+    NSDictionary *legacyFile = FTFileDictionary(FTLegacyPath);
+    if (legacyFile) [result addEntriesFromDictionary:legacyFile];
+    NSDictionary *legacyDaemon = FTDaemonDictionary(FTLegacyDomain);
+    if (legacyDaemon) [result addEntriesFromDictionary:legacyDaemon];
+
+    NSDictionary *daemon = FTDaemonDictionary(FTConfigDomain);
     if (daemon) [result addEntriesFromDictionary:daemon];
     NSDictionary *file = FTFileDictionary(FTConfigPath);
     if (file) [result addEntriesFromDictionary:file]; // direct write wins for immediate UI feedback
