@@ -1,6 +1,8 @@
 # 手电筒调试 (FadeTorch)
 
-包名：`com.ntonia.fadetorch`　分类：`工具`　版本：1.4.0
+包名：`com.ntonia.fadetorch`　分类：`工具`　版本：1.5.0
+
+插件介绍：手电筒LED灯调试，多种模式自行测试
 
 让 iOS 系统手电筒不再“啪”地瞬间亮起/熄灭：可以选择像呼吸一样**缓慢渐亮、缓慢渐暗**，也可以切换成**闪光灯模式**按设定频率闪烁，还可以在**来通知时自动闪烁**提醒。
 
@@ -29,10 +31,17 @@
 - 缓亮时长：0.1–3.0 秒（默认 0.8 秒；0 → 100% 亮度完整用时）
 - 缓灭时长：0.1–3.0 秒（默认 0.8 秒；100% → 0 亮度完整用时）
 
+**特殊闪烁卡片**
+- 解锁闪烁（开/关）：解锁完成后按设定频率闪烁
+- 静音闪烁（开/关）：拨动静音开关时闪烁
+- 来电闪烁（开/关）：有来电时闪烁
+- 闪烁频率：0–15 Hz（0.5 步进，默认 5.0 Hz）
+- 闪烁次数：0–10 次（默认 3 次）
+
 其他说明：
 - 所有滑块按档位步进时有轻微震动触感反馈（`UISelectionFeedbackGenerator`）。
-- 浅蓝渐变背景 + 白色半透明圆角卡片，卡片左右留白 30pt；顶部居中图标 + 「版本 1.4.0 · 作者 Ntonia」。
-- 已移除「恢复默认设置」按钮。
+- 浅蓝渐变背景 + 白色半透明圆角卡片，卡片左右留白 30pt；顶部居中图标 + 「版本 1.5.0 · 作者 Ntonia」。
+- 已移除「恢复默认设置」按钮和页面底部说明小字。
 - 通知闪烁仅在系统手电筒关闭且没有渐变/频闪进行时触发；手电筒已开启时不会打断。同一通知 2 秒内去重。
 
 ## 原理
@@ -52,7 +61,8 @@ SBUIFlashlightController (SpringBoardUI)
 3. **通知闪烁**：Hook `-[NCNotificationDispatcher postNotificationWithRequest:]`（UserNotificationsKit），读取通知的 `sectionIdentifier`（即 App Bundle ID）并按白名单过滤，然后通过 `SBUIFlashlightController` 的 `AVFlashlight` 实例执行固定次数的闪烁。SpringBoard 启动 2 秒后枚举 `LSApplicationWorkspace` 的 User App + Messages，写入设置里的 `installedApps` 供选择页使用。
 4. Hook `-[SBUIFlashlightController observeValueForKeyPath:ofObject:change:context:]`：渐变/频闪/通知闪烁期间忽略 `flashlightLevel` 的 KVO 回调，避免系统把中间亮度误判成新的档位切换，从而防止控制中心/锁屏开关状态来回跳动。
 5. Hook `-[AVFlashlight turnPowerOff]`：如果灯还亮着，先渐暗再真正断电。
-6. `插件开启` 关闭时所有 Hook 直接透传原实现，不执行渐变、频闪与通知闪烁。
+6. **特殊闪烁**：Hook `-[SBLockScreenManager lockScreenViewControllerDidDismiss]` 触发解锁闪烁；Hook `SBRingerControl` 的 `setRingerMuted:` / `setRingerMuted:withFeedback:reason:clientType:` 等变体（比较 `_ringerMuted` 变化）触发静音闪烁；通过 CallKit 的 `CXCallObserver` 监听非呼出电话出现触发来电闪烁。三者共用同一套 0–15 Hz / 0–10 次闪烁引擎，1 秒内去重。
+7. `插件开启` 关闭时所有 Hook 直接透传原实现，不执行渐变、频闪、通知闪烁与特殊闪烁。
 
 ## 设置页面与图标
 
@@ -67,8 +77,8 @@ SBUIFlashlightController (SpringBoardUI)
 
 从 GitHub Actions 构建产物或 Release 中下载对应版本：
 
-- 无根越狱（Dopamine / palera1n rootless 等）：`FadeTorch-1.4.0-rootless.deb`
-- 隐根越狱（roothide 等）：`FadeTorch-1.4.0-roothide.deb`
+- 无根越狱（Dopamine / palera1n rootless 等）：`FadeTorch-1.5.0-rootless.deb`
+- 隐根越狱（roothide 等）：`FadeTorch-1.5.0-roothide.deb`
 
 使用 Sileo / Zebra / Filza 安装后 **Respring** 一次即可生效。若设置列表仍显示旧图标/旧名称，请把「设置」App 从多任务划掉再打开一次。
 

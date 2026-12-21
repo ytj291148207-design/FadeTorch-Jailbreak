@@ -31,4 +31,11 @@ NSInteger FTConfigNotifyCount(void);
 BOOL FTConfigNotifyOnlySelectedApps(void);
 NSArray<NSString *> *FTConfigNotifyApps(void);
 
+/// Special flash ("特殊闪烁": unlock / mute switch / incoming call).
+BOOL FTConfigUnlockFlashEnabled(void);
+BOOL FTConfigMuteFlashEnabled(void);
+BOOL FTConfigCallFlashEnabled(void);
+double FTConfigSpecialFrequency(void);
+NSInteger FTConfigSpecialCount(void);
+
 NS_ASSUME_NONNULL_END

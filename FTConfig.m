@@ -151,3 +151,30 @@ NSArray<NSString *> *FTConfigNotifyApps(void) {
     }
     return [result copy];
 }
+
+BOOL FTConfigUnlockFlashEnabled(void) {
+    return FTConfigBool(@"unlockFlashEnabled", NO);
+}
+
+BOOL FTConfigMuteFlashEnabled(void) {
+    return FTConfigBool(@"muteFlashEnabled", NO);
+}
+
+BOOL FTConfigCallFlashEnabled(void) {
+    return FTConfigBool(@"callFlashEnabled", NO);
+}
+
+double FTConfigSpecialFrequency(void) {
+    double value = FTConfigDouble(@"specialFrequency", FTDefaultNotifyFrequency);
+    if (!isfinite(value) || value < 0.0) return FTDefaultNotifyFrequency;
+    if (value < FTMinNotifyFrequency) return FTMinNotifyFrequency;
+    if (value > FTMaxNotifyFrequency) return FTMaxNotifyFrequency;
+    return value;
+}
+
+NSInteger FTConfigSpecialCount(void) {
+    NSInteger value = FTConfigInteger(@"specialCount", FTDefaultNotifyCount);
+    if (value < FTMinNotifyCount) return FTMinNotifyCount;
+    if (value > FTMaxNotifyCount) return FTMaxNotifyCount;
+    return value;
+}

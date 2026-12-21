@@ -23,6 +23,7 @@
 #import <math.h>
 #import <QuartzCore/QuartzCore.h>
 #import <notify.h>
+#import <CallKit/CallKit.h>
 #import "FTConfig.h"
 
 // Private class from AVFCapture.framework (iOS 14–17).
@@ -46,17 +47,36 @@
 - (void)postNotificationWithRequest:(id)request;
 @end
 
+// SpringBoard classes used for special flash triggers.
+@interface SBLockScreenManager : NSObject
+- (void)lockScreenViewControllerDidDismiss;
+@end
+
+@interface SBRingerControl : NSObject
+- (void)setRingerMuted:(BOOL)muted;
+@end
+
 typedef BOOL (*FTSetLevelIMP)(id, SEL, float, NSError **);
 typedef void (*FTPowerOffIMP)(id, SEL);
 typedef BOOL (*FTPowerOnIMP)(id, SEL, NSError **);
 typedef void (*FTObserveIMP)(id, SEL, NSString *, id, NSDictionary *, void *);
 typedef void (*FTPostNotificationIMP)(id, SEL, id);
+typedef void (*FTLockDidDismissIMP)(id, SEL);
+typedef void (*FTRinger1IMP)(id, SEL, BOOL);
+typedef void (*FTRinger2IMP)(id, SEL, BOOL, BOOL);
+typedef void (*FTRinger3IMP)(id, SEL, BOOL, BOOL, id);
+typedef void (*FTRinger4IMP)(id, SEL, BOOL, BOOL, id, unsigned int);
 
 static FTSetLevelIMP gOrigSetLevel = NULL;
 static FTPowerOffIMP gOrigPowerOff = NULL;
 static FTPowerOnIMP gOrigPowerOn = NULL;
 static FTObserveIMP gOrigObserve = NULL;
 static FTPostNotificationIMP gOrigPostNotification = NULL;
+static FTLockDidDismissIMP gOrigLockDidDismiss = NULL;
+static FTRinger1IMP gOrigRinger1 = NULL;
+static FTRinger2IMP gOrigRinger2 = NULL;
+static FTRinger3IMP gOrigRinger3 = NULL;
+static FTRinger4IMP gOrigRinger4 = NULL;
 
 static const NSTimeInterval FTFadeTickInterval = 1.0 / 60.0;
 static const NSTimeInterval FTFadeMinimumDuration = 0.02;
@@ -74,6 +94,7 @@ static float FTReadActualLevel(id device) {
 - (BOOL)handleLevelRequest:(float)level device:(id)device error:(NSError **)error;
 - (void)handleTurnPowerOffForDevice:(id)device;
 - (void)handleIncomingNotificationForSection:(NSString *)section identifier:(NSString *)identifier;
+- (void)triggerSpecialFlash;
 - (BOOL)isLevelControlled;
 @end
 
@@ -100,6 +121,7 @@ static float FTReadActualLevel(id device) {
     NSInteger _notifyRemaining;
     float _notifyLevel;
     double _notifyFrequency;
+    CFTimeInterval _lastSpecialFlashTime;
     NSMutableDictionary<NSString *, NSNumber *> *_recentNotifications;
 }
 
@@ -320,6 +342,24 @@ static float FTReadActualLevel(id device) {
     }
 }
 
+- (void)startBurstLockedWithCount:(NSInteger)count frequency:(double)frequency {
+    if (count <= 0 || frequency <= 0.0) return; // 0 Hz or 0 times = no flashing
+    if (_animating || _strobing || _notifyFlashing) return;
+    id device = [self sharedFlashlightDeviceLocked];
+    if (!device) return;
+    if (FTReadActualLevel(device) > 0.0001f) return; // flashlight already on: don't interfere
+
+    _device = device;
+    _notifyFlashing = YES;
+    _notifyOn = YES;
+    _notifyRemaining = count;
+    _notifyLevel = 1.0f;
+    _notifyFrequency = frequency;
+    _currentLevel = _notifyLevel;
+    [self sendLevelLocked:_notifyLevel];
+    [self startNotifyTimerLocked];
+}
+
 - (void)handleIncomingNotificationForSection:(NSString *)section identifier:(NSString *)identifier {
     if (![section isKindOfClass:[NSString class]] || section.length == 0) return;
     if (!FTConfigPluginEnabled()) return;
@@ -346,24 +386,22 @@ static float FTReadActualLevel(id device) {
         if (_recentNotifications.count > 200) [_recentNotifications removeAllObjects];
         _recentNotifications[key] = @(now);
 
-        if (_animating || _strobing || _notifyFlashing) return;
-        id device = [self sharedFlashlightDeviceLocked];
-        if (!device) return;
-        if (FTReadActualLevel(device) > 0.0001f) return; // flashlight already on: don't interfere
-
         NSInteger count = FTConfigNotifyCount();
         double frequency = FTConfigNotifyFrequency();
-        if (count <= 0 || frequency <= 0.0) return; // 0 Hz or 0 times = no flashing
+        [self startBurstLockedWithCount:count frequency:frequency];
+    }
+}
 
-        _device = device;
-        _notifyFlashing = YES;
-        _notifyOn = YES;
-        _notifyRemaining = count;
-        _notifyLevel = 1.0f;
-        _notifyFrequency = frequency;
-        _currentLevel = _notifyLevel;
-        [self sendLevelLocked:_notifyLevel];
-        [self startNotifyTimerLocked];
+- (void)triggerSpecialFlash {
+    if (!FTConfigPluginEnabled()) return;
+    NSInteger count = FTConfigSpecialCount();
+    double frequency = FTConfigSpecialFrequency();
+    if (count <= 0 || frequency <= 0.0) return;
+    CFTimeInterval now = CACurrentMediaTime();
+    @synchronized (self) {
+        if (now - _lastSpecialFlashTime < 1.0) return; // de-dupe unlock/mute hooks firing twice
+        _lastSpecialFlashTime = now;
+        [self startBurstLockedWithCount:count frequency:frequency];
     }
 }
 
@@ -682,6 +720,56 @@ static float FTReadActualLevel(id device) {
 
 @end
 
+#pragma mark - Incoming call observer
+
+@interface FTCallObserver : NSObject <CXCallObserverDelegate>
++ (instancetype)shared;
+- (void)start;
+@end
+
+@implementation FTCallObserver {
+    CXCallObserver *_observer;
+    NSMutableSet<NSUUID *> *_seenCalls;
+}
+
++ (instancetype)shared {
+    static FTCallObserver *instance = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        instance = [[FTCallObserver alloc] init];
+    });
+    return instance;
+}
+
+- (instancetype)init {
+    if ((self = [super init])) {
+        _seenCalls = [NSMutableSet set];
+    }
+    return self;
+}
+
+- (void)start {
+    if (_observer) return;
+    _observer = [CXCallObserver new];
+    [_observer setDelegate:self queue:dispatch_get_main_queue()];
+}
+
+- (void)callObserver:(CXCallObserver *)callObserver callChanged:(CXCall *)call {
+    @synchronized (self) {
+        if (call.hasEnded) {
+            [_seenCalls removeObject:call.UUID];
+            return;
+        }
+        if ([_seenCalls containsObject:call.UUID]) return;
+        [_seenCalls addObject:call.UUID];
+        if (!call.isOutgoing && FTConfigCallFlashEnabled()) {
+            [[FTTorchAnimator shared] triggerSpecialFlash];
+        }
+    }
+}
+
+@end
+
 #pragma mark - Hooks
 
 static BOOL FT_setFlashlightLevel(id self, SEL _cmd, float level, NSError **error) {
@@ -715,6 +803,60 @@ static void FT_postNotificationWithRequest(id self, SEL _cmd, id request) {
         if (section.length > 0) {
             [[FTTorchAnimator shared] handleIncomingNotificationForSection:section identifier:identifier];
         }
+    }
+}
+
+static void FT_lockScreenDidDismiss(id self, SEL _cmd) {
+    if (gOrigLockDidDismiss) gOrigLockDidDismiss(self, _cmd);
+    if (FTConfigUnlockFlashEnabled()) {
+        [[FTTorchAnimator shared] triggerSpecialFlash];
+    }
+}
+
+static BOOL FTRingerMutedState(id self, BOOL *found) {
+    Ivar ivar = class_getInstanceVariable([self class], "_ringerMuted");
+    if (!ivar) {
+        if (found) *found = NO;
+        return NO;
+    }
+    if (found) *found = YES;
+    const uint8_t *base = (const uint8_t *)(__bridge void *)self;
+    return *(const BOOL *)(base + ivar_getOffset(ivar));
+}
+
+static void FT_ringerMuted1(id self, SEL _cmd, BOOL muted) {
+    BOOL found = NO;
+    BOOL old = FTRingerMutedState(self, &found);
+    if (gOrigRinger1) gOrigRinger1(self, _cmd, muted);
+    if ((!found || old != muted) && FTConfigMuteFlashEnabled()) {
+        [[FTTorchAnimator shared] triggerSpecialFlash];
+    }
+}
+
+static void FT_ringerMuted2(id self, SEL _cmd, BOOL muted, BOOL feedback) {
+    BOOL found = NO;
+    BOOL old = FTRingerMutedState(self, &found);
+    if (gOrigRinger2) gOrigRinger2(self, _cmd, muted, feedback);
+    if ((!found || old != muted) && FTConfigMuteFlashEnabled()) {
+        [[FTTorchAnimator shared] triggerSpecialFlash];
+    }
+}
+
+static void FT_ringerMuted3(id self, SEL _cmd, BOOL muted, BOOL feedback, id reason) {
+    BOOL found = NO;
+    BOOL old = FTRingerMutedState(self, &found);
+    if (gOrigRinger3) gOrigRinger3(self, _cmd, muted, feedback, reason);
+    if ((!found || old != muted) && FTConfigMuteFlashEnabled()) {
+        [[FTTorchAnimator shared] triggerSpecialFlash];
+    }
+}
+
+static void FT_ringerMuted4(id self, SEL _cmd, BOOL muted, BOOL feedback, id reason, unsigned int clientType) {
+    BOOL found = NO;
+    BOOL old = FTRingerMutedState(self, &found);
+    if (gOrigRinger4) gOrigRinger4(self, _cmd, muted, feedback, reason, clientType);
+    if ((!found || old != muted) && FTConfigMuteFlashEnabled()) {
+        [[FTTorchAnimator shared] triggerSpecialFlash];
     }
 }
 
@@ -761,6 +903,26 @@ static void FTScheduleHookRetry(void) {
     });
 }
 
+static void FTInstallRingerHooks(Class cls) {
+    if (!cls) return;
+    if (!gOrigRinger1) {
+        FTHookInstanceMethod(cls, sel_registerName("setRingerMuted:"),
+                             (IMP)FT_ringerMuted1, (IMP *)&gOrigRinger1);
+    }
+    if (!gOrigRinger2) {
+        FTHookInstanceMethod(cls, sel_registerName("setRingerMuted:withFeedback:"),
+                             (IMP)FT_ringerMuted2, (IMP *)&gOrigRinger2);
+    }
+    if (!gOrigRinger3) {
+        FTHookInstanceMethod(cls, sel_registerName("setRingerMuted:withFeedback:reason:"),
+                             (IMP)FT_ringerMuted3, (IMP *)&gOrigRinger3);
+    }
+    if (!gOrigRinger4) {
+        FTHookInstanceMethod(cls, sel_registerName("setRingerMuted:withFeedback:reason:clientType:"),
+                             (IMP)FT_ringerMuted4, (IMP *)&gOrigRinger4);
+    }
+}
+
 static void FTInstallHooks(void) {
     if (gFTHooksComplete) return;
     gFTInstallAttempts++;
@@ -799,13 +961,28 @@ static void FTInstallHooks(void) {
                              (IMP)FT_postNotificationWithRequest, (IMP *)&gOrigPostNotification);
     }
 
+    Class lockScreenClass = FTLoadClass(@"SBLockScreenManager",
+        @"/System/Library/PrivateFrameworks/SpringBoard.framework/SpringBoard");
+    if (lockScreenClass && !gOrigLockDidDismiss) {
+        FTHookInstanceMethod(lockScreenClass, @selector(lockScreenViewControllerDidDismiss),
+                             (IMP)FT_lockScreenDidDismiss, (IMP *)&gOrigLockDidDismiss);
+    }
+
+    Class ringerClass = FTLoadClass(@"SBRingerControl",
+        @"/System/Library/PrivateFrameworks/SpringBoard.framework/SpringBoard");
+    if (ringerClass) {
+        FTInstallRingerHooks(ringerClass);
+    }
+
     BOOL flashlightReady = (gOrigSetLevel != NULL);
     BOOL controllerReady = (controllerClass != NULL && gOrigObserve != NULL);
     BOOL notifierReady = (notifierClass != NULL && gOrigPostNotification != NULL);
+    BOOL specialReady = (gOrigLockDidDismiss != NULL) &&
+                        (gOrigRinger1 || gOrigRinger2 || gOrigRinger3 || gOrigRinger4);
 
-    if (flashlightReady && controllerReady && notifierReady) {
+    if (flashlightReady && controllerReady && notifierReady && specialReady) {
         gFTHooksComplete = YES;
-        NSLog(@"[FadeTorch] hooks installed (AVFlashlight + SBUIFlashlightController + NCNotificationDispatcher)");
+        NSLog(@"[FadeTorch] hooks installed (AVFlashlight + SBUI + NCNotification + LockScreen + Ringer)");
     } else {
         FTScheduleHookRetry();
     }
@@ -879,6 +1056,7 @@ static void FTRefreshInstalledApps(void) {
 
 __attribute__((constructor)) static void FadeTorchInitialize(void) {
     @autoreleasepool {
+        [[FTCallObserver shared] start];
         FTInstallHooks();
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)),
                        dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{

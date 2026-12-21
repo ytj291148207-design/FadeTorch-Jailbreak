@@ -8,7 +8,7 @@ include $(THEOS)/makefiles/common.mk
 TWEAK_NAME = FadeTorch
 FadeTorch_FILES = FadeTorch.m FTConfig.m
 FadeTorch_CFLAGS = -fobjc-arc -O2 -Wno-deprecated-declarations
-FadeTorch_FRAMEWORKS = Foundation QuartzCore
+FadeTorch_FRAMEWORKS = Foundation QuartzCore CallKit
 FadeTorch_LDFLAGS = -Wl,-fixup_chains -Wl,-undefined,dynamic_lookup -lm
 
 include $(THEOS_MAKE_PATH)/tweak.mk

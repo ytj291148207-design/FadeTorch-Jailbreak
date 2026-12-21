@@ -59,6 +59,16 @@ static void FTPostSettingsChanged(void) {
 @property(nonatomic, strong) UIView *notifyCard;
 @property(nonatomic, strong) UIView *strobeCard;
 @property(nonatomic, strong) UIView *fadeCard;
+@property(nonatomic, strong) UIView *specialCard;
+@property(nonatomic, strong) UISwitch *unlockFlashSwitch;
+@property(nonatomic, strong) UISwitch *muteFlashSwitch;
+@property(nonatomic, strong) UISwitch *callFlashSwitch;
+@property(nonatomic, strong) UILabel *specialFreqValueLabel;
+@property(nonatomic, strong) UISlider *specialFreqSlider;
+@property(nonatomic, strong) UILabel *specialCountValueLabel;
+@property(nonatomic, strong) UISlider *specialCountSlider;
+@property(nonatomic, assign) float lastSpecialFreqValue;
+@property(nonatomic, assign) NSInteger lastSpecialCount;
 @property(nonatomic, strong) UISelectionFeedbackGenerator *sliderHaptics;
 @property(nonatomic, assign) float lastOnValue;
 @property(nonatomic, assign) float lastOffValue;
@@ -319,7 +329,7 @@ static UIImage *FTLoadHeroImage(void) {
     [hero addArrangedSubview:titleLabel];
 
     NSBundle *selfBundle = [NSBundle bundleForClass:[self class]];
-    NSString *version = selfBundle.infoDictionary[@"CFBundleShortVersionString"] ?: @"1.4.0";
+    NSString *version = selfBundle.infoDictionary[@"CFBundleShortVersionString"] ?: @"1.5.0";
     UILabel *meta = FTMakeLabel([NSString stringWithFormat:@"版本 %@ · 作者 Ntonia", version],
                                 [UIFont systemFontOfSize:13.5 weight:UIFontWeightRegular], FTTextSecondary());
     meta.textAlignment = NSTextAlignmentCenter;
@@ -398,13 +408,33 @@ static UIImage *FTLoadHeroImage(void) {
 
     self.fadeCard = [self cardWithContent:fadeStack];
     [stack addArrangedSubview:self.fadeCard];
-    [stack setCustomSpacing:8.0 afterView:self.fadeCard];
 
-    // MARK: Footer notes
-    UILabel *footer = FTMakeLabel(@"· 「插件开启」为总开关，关闭后所有功能暂停，恢复系统默认表现。\n· 缓亮缓灭模式与闪光灯模式二选一，开启一个会自动关闭另一个。\n· 通知闪烁：手电筒关闭时收到通知按设定频率闪烁指定次数后自动熄灭；手电筒已开启时不会打断。\n· 开启「指定app」后，只有「选择app」中勾选的 App 通知才会触发闪烁。\n· 设置即时保存，无需 Respring。",
-                                  [UIFont systemFontOfSize:12.0 weight:UIFontWeightRegular], FTTextSecondary());
-    footer.numberOfLines = 0;
-    [stack addArrangedSubview:footer];
+    // MARK: Card 5 — special flash
+    UIStackView *specialStack = FTMakeVerticalStack(16.0);
+
+    self.unlockFlashSwitch = FTMakeSwitch(self, @selector(unlockFlashChanged:));
+    [specialStack addArrangedSubview:[self switchRowWithTitle:@"解锁闪烁" toggle:self.unlockFlashSwitch]];
+
+    self.muteFlashSwitch = FTMakeSwitch(self, @selector(muteFlashChanged:));
+    [specialStack addArrangedSubview:[self switchRowWithTitle:@"静音闪烁" toggle:self.muteFlashSwitch]];
+
+    self.callFlashSwitch = FTMakeSwitch(self, @selector(callFlashChanged:));
+    [specialStack addArrangedSubview:[self switchRowWithTitle:@"来电闪烁" toggle:self.callFlashSwitch]];
+
+    self.specialFreqValueLabel = FTMakeValueLabel(@"5.0 Hz");
+    self.specialFreqSlider = FTMakeSlider(FTMinNotifyFrequency, FTMaxNotifyFrequency, self, @selector(specialFreqSliderChanged:));
+    [specialStack addArrangedSubview:[self sliderBlockWithTitle:@"闪烁频率"
+                                                      valueLabel:self.specialFreqValueLabel
+                                                          slider:self.specialFreqSlider]];
+
+    self.specialCountValueLabel = FTMakeValueLabel(@"3 次");
+    self.specialCountSlider = FTMakeSlider(FTMinNotifyCount, FTMaxNotifyCount, self, @selector(specialCountSliderChanged:));
+    [specialStack addArrangedSubview:[self sliderBlockWithTitle:@"闪烁次数"
+                                                      valueLabel:self.specialCountValueLabel
+                                                          slider:self.specialCountSlider]];
+
+    self.specialCard = [self cardWithContent:specialStack];
+    [stack addArrangedSubview:self.specialCard];
 
     [self reloadSettings];
     [self updateAppCount];
@@ -449,6 +479,20 @@ static UIImage *FTLoadHeroImage(void) {
     self.notifyCountValueLabel.text = [NSString stringWithFormat:@"%ld 次", (long)notifyCount];
     self.lastNotifyCount = notifyCount;
 
+    self.unlockFlashSwitch.on = FTConfigUnlockFlashEnabled();
+    self.muteFlashSwitch.on = FTConfigMuteFlashEnabled();
+    self.callFlashSwitch.on = FTConfigCallFlashEnabled();
+
+    float specialFrequency = (float)FTConfigSpecialFrequency();
+    self.specialFreqSlider.value = specialFrequency;
+    self.specialFreqValueLabel.text = [NSString stringWithFormat:@"%.1f Hz", specialFrequency];
+    self.lastSpecialFreqValue = specialFrequency;
+
+    NSInteger specialCount = FTConfigSpecialCount();
+    self.specialCountSlider.value = (float)specialCount;
+    self.specialCountValueLabel.text = [NSString stringWithFormat:@"%ld 次", (long)specialCount];
+    self.lastSpecialCount = specialCount;
+
     [self updateCardAppearance];
     [self updateAppCount];
 }
@@ -458,6 +502,7 @@ static UIImage *FTLoadHeroImage(void) {
     self.notifyCard.alpha = pluginOn ? 1.0 : 0.45;
     self.strobeCard.alpha = pluginOn ? 1.0 : 0.45;
     self.fadeCard.alpha = pluginOn ? (self.strobeSwitch.isOn ? 0.55 : 1.0) : 0.45;
+    self.specialCard.alpha = pluginOn ? 1.0 : 0.45;
 }
 
 - (void)updateAppCount {
@@ -578,6 +623,45 @@ static NSInteger FTRoundedNotifyCount(UISlider *slider) {
         [self fireStepHaptic];
     }
     FTConfigSetObject(@"offDuration", @(seconds));
+    FTPostSettingsChanged();
+}
+
+- (void)unlockFlashChanged:(UISwitch *)sender {
+    FTConfigSetObject(@"unlockFlashEnabled", @(sender.isOn));
+    FTPostSettingsChanged();
+}
+
+- (void)muteFlashChanged:(UISwitch *)sender {
+    FTConfigSetObject(@"muteFlashEnabled", @(sender.isOn));
+    FTPostSettingsChanged();
+}
+
+- (void)callFlashChanged:(UISwitch *)sender {
+    FTConfigSetObject(@"callFlashEnabled", @(sender.isOn));
+    FTPostSettingsChanged();
+}
+
+- (void)specialFreqSliderChanged:(UISlider *)slider {
+    float frequency = FTRoundedFrequency(slider, FTMinNotifyFrequency, FTMaxNotifyFrequency);
+    slider.value = frequency;
+    self.specialFreqValueLabel.text = [NSString stringWithFormat:@"%.1f Hz", frequency];
+    if (fabsf(frequency - self.lastSpecialFreqValue) >= 0.01f) {
+        self.lastSpecialFreqValue = frequency;
+        [self fireStepHaptic];
+    }
+    FTConfigSetObject(@"specialFrequency", @(frequency));
+    FTPostSettingsChanged();
+}
+
+- (void)specialCountSliderChanged:(UISlider *)slider {
+    NSInteger count = FTRoundedNotifyCount(slider);
+    slider.value = (float)count;
+    self.specialCountValueLabel.text = [NSString stringWithFormat:@"%ld 次", (long)count];
+    if (count != self.lastSpecialCount) {
+        self.lastSpecialCount = count;
+        [self fireStepHaptic];
+    }
+    FTConfigSetObject(@"specialCount", @(count));
     FTPostSettingsChanged();
 }
 
