@@ -126,24 +126,47 @@ static UILabel *FTMakeLabel(NSString *text, UIFont *font, UIColor *color) {
 
 static UIVisualEffect *FTCardBlurEffect(void) {
     if (@available(iOS 13.0, *)) {
-        return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
+        return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterial];
     }
     return [UIBlurEffect effectWithStyle:UIBlurEffectStyleLight];
 }
 
 static UIView *FTMakeCard(void) {
+    UIView *card = [UIView new];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    card.backgroundColor = [UIColor clearColor];
+    card.layer.cornerRadius = 22.0;
+    card.layer.cornerCurve = kCACornerCurveContinuous;
+    card.layer.shadowColor = [UIColor colorWithRed:0.16 green:0.35 blue:0.62 alpha:1.0].CGColor;
+    card.layer.shadowOpacity = 0.12;
+    card.layer.shadowRadius = 10.0;
+    card.layer.shadowOffset = CGSizeMake(0.0, 4.0);
+
     UIVisualEffectView *blurView = [[UIVisualEffectView alloc] initWithEffect:FTCardBlurEffect()];
     blurView.translatesAutoresizingMaskIntoConstraints = NO;
     blurView.clipsToBounds = YES;
-    blurView.layer.cornerRadius = 20.0;
+    blurView.layer.cornerRadius = 22.0;
     blurView.layer.cornerCurve = kCACornerCurveContinuous;
     blurView.layer.borderWidth = 1.0;
-    blurView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.58].CGColor;
-    blurView.layer.shadowColor = [UIColor colorWithRed:0.16 green:0.35 blue:0.62 alpha:1.0].CGColor;
-    blurView.layer.shadowOpacity = 0.10;
-    blurView.layer.shadowRadius = 10.0;
-    blurView.layer.shadowOffset = CGSizeMake(0.0, 4.0);
-    return blurView;
+    blurView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.96].CGColor;
+    [card addSubview:blurView];
+    [NSLayoutConstraint activateConstraints:@[
+        [blurView.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
+        [blurView.trailingAnchor constraintEqualToAnchor:card.trailingAnchor],
+        [blurView.topAnchor constraintEqualToAnchor:card.topAnchor],
+        [blurView.bottomAnchor constraintEqualToAnchor:card.bottomAnchor]
+    ]];
+
+    if (@available(iOS 13.0, *)) {
+        blurView.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+            return traits.userInterfaceStyle == UIUserInterfaceStyleDark
+                ? [UIColor colorWithRed:0.15 green:0.18 blue:0.26 alpha:0.22]
+                : [UIColor colorWithRed:1.00 green:0.999 blue:0.99 alpha:0.82];
+        }];
+    } else {
+        blurView.backgroundColor = [UIColor colorWithRed:1.0 green:0.995 blue:0.97 alpha:0.82];
+    }
+    return card;
 }
 
 static UIStackView *FTMakeHorizontalRow(void) {
@@ -228,15 +251,15 @@ static UIImage *FTLoadHeroImage(void) {
 }
 
 - (UIView *)cardWithContent:(UIView *)content {
-    UIVisualEffectView *card = (UIVisualEffectView *)FTMakeCard();
-    UIView *container = card.contentView;
+    UIView *card = FTMakeCard();
     content.translatesAutoresizingMaskIntoConstraints = NO;
-    [container addSubview:content];
+    [card addSubview:content];
+    [card bringSubviewToFront:content];
     [NSLayoutConstraint activateConstraints:@[
-        [content.leadingAnchor constraintEqualToAnchor:container.leadingAnchor constant:14.0],
-        [content.trailingAnchor constraintEqualToAnchor:container.trailingAnchor constant:-14.0],
-        [content.topAnchor constraintEqualToAnchor:container.topAnchor constant:6.0],
-        [content.bottomAnchor constraintEqualToAnchor:container.bottomAnchor constant:-6.0]
+        [content.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:14.0],
+        [content.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-14.0],
+        [content.topAnchor constraintEqualToAnchor:card.topAnchor constant:6.0],
+        [content.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-6.0]
     ]];
     return card;
 }
@@ -331,7 +354,7 @@ static UIImage *FTLoadHeroImage(void) {
     scrollView.backgroundColor = [UIColor clearColor];
     [self.view addSubview:scrollView];
 
-    UIStackView *stack = FTMakeVerticalStack(4.0);
+    UIStackView *stack = FTMakeVerticalStack(14.0);
     [scrollView addSubview:stack];
     [NSLayoutConstraint activateConstraints:@[
         [scrollView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
@@ -369,7 +392,7 @@ static UIImage *FTLoadHeroImage(void) {
     titleLabel.textAlignment = NSTextAlignmentCenter;
     [hero addArrangedSubview:titleLabel];
     NSBundle *selfBundle = [NSBundle bundleForClass:[self class]];
-    NSString *version = selfBundle.infoDictionary[@"CFBundleShortVersionString"] ?: @"1.7.0";
+    NSString *version = selfBundle.infoDictionary[@"CFBundleShortVersionString"] ?: @"1.7.1";
     UILabel *meta = FTMakeLabel([NSString stringWithFormat:@"版本 %@ · 作者 Ntonia", version],
                                 [UIFont systemFontOfSize:10.5 weight:UIFontWeightRegular], FTTextSecondary());
     meta.textAlignment = NSTextAlignmentCenter;
