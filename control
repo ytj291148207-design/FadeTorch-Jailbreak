@@ -1,6 +1,6 @@
 Package: com.ntonia.fadetorch
 Name: 手电筒调试
-Version: 1.6.0
+Version: 1.7.0
 Architecture: iphoneos-arm
 Description: 手电筒LED灯调试，多种模式自行测试
 Icon: https://raw.githubusercontent.com/ytj291148207-design/FadeTorch-Jailbreak/main/icon.png

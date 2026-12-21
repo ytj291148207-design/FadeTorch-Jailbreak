@@ -1,6 +1,6 @@
 # 手电筒调试 (FadeTorch)
 
-包名：`com.ntonia.fadetorch`　分类：`工具`　版本：1.6.0
+包名：`com.ntonia.fadetorch`　分类：`工具`　版本：1.7.0
 
 插件介绍：手电筒LED灯调试，多种模式自行测试
 
@@ -40,8 +40,8 @@
 
 其他说明：
 - 所有滑块按档位步进时有轻微震动触感反馈（`UISelectionFeedbackGenerator`）。
-- 浅蓝渐变背景 + 白色半透明圆角卡片，卡片左右留白 30pt；顶部居中图标 + 「版本 1.6.0 · 作者 Ntonia」。
-- 已移除「恢复默认设置」按钮和页面底部说明小字。
+- 浅色使用浅蓝渐变、深色使用深色渐变；每个模式单独一张磨砂玻璃卡片，卡片左右留白 30pt；顶部居中图标 + 「版本 1.7.0 · 作者 Ntonia」。
+- 已移除「恢复默认设置」按钮和页面底部说明小字；卡片高度与间距已压缩，尽量一页显示全部设置。
 - 通知闪烁仅在系统手电筒关闭且没有渐变/频闪进行时触发；手电筒已开启时不会打断。同一通知 2 秒内去重。
 
 ## 原理
@@ -77,8 +77,8 @@ SBUIFlashlightController (SpringBoardUI)
 
 从 GitHub Actions 构建产物或 Release 中下载对应版本：
 
-- 无根越狱（Dopamine / palera1n rootless 等）：`FadeTorch-1.6.0-rootless.deb`
-- 隐根越狱（roothide 等）：`FadeTorch-1.6.0-roothide.deb`
+- 无根越狱（Dopamine / palera1n rootless 等）：`FadeTorch-1.7.0-rootless.deb`
+- 隐根越狱（roothide 等）：`FadeTorch-1.7.0-roothide.deb`
 
 使用 Sileo / Zebra / Filza 安装后 **Respring** 一次即可生效。若设置列表仍显示旧图标/旧名称，请把「设置」App 从多任务划掉再打开一次。
 
