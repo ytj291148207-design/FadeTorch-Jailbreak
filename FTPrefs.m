@@ -56,10 +56,7 @@ static void FTPostSettingsChanged(void) {
 @property(nonatomic, strong) UILabel *notifyCountValueLabel;
 @property(nonatomic, strong) UISlider *notifyCountSlider;
 @property(nonatomic, strong) UILabel *appDetailLabel;
-@property(nonatomic, strong) UIView *notifyCard;
-@property(nonatomic, strong) UIView *strobeCard;
-@property(nonatomic, strong) UIView *fadeCard;
-@property(nonatomic, strong) UIView *specialCard;
+@property(nonatomic, strong) UIView *mainCard;
 @property(nonatomic, strong) UISwitch *unlockFlashSwitch;
 @property(nonatomic, strong) UISwitch *muteFlashSwitch;
 @property(nonatomic, strong) UISwitch *callFlashSwitch;
@@ -113,12 +110,12 @@ static UIView *FTMakeCard(void) {
     UIView *card = [UIView new];
     card.translatesAutoresizingMaskIntoConstraints = NO;
     card.backgroundColor = FTCardColor();
-    card.layer.cornerRadius = 24.0;
+    card.layer.cornerRadius = 20.0;
     card.layer.cornerCurve = kCACornerCurveContinuous;
     card.layer.shadowColor = [UIColor colorWithRed:0.16 green:0.35 blue:0.62 alpha:1.0].CGColor;
     card.layer.shadowOpacity = 0.10;
-    card.layer.shadowRadius = 16.0;
-    card.layer.shadowOffset = CGSizeMake(0.0, 6.0);
+    card.layer.shadowRadius = 10.0;
+    card.layer.shadowOffset = CGSizeMake(0.0, 4.0);
     return card;
 }
 
@@ -144,17 +141,17 @@ static UIImage *FTThumbImage(void) {
     static UIImage *thumb;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        CGSize size = CGSizeMake(30.0, 30.0);
+        CGSize size = CGSizeMake(20.0, 20.0);
         UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size];
         thumb = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
             CGContextRef ctx = context.CGContext;
             [[UIColor colorWithRed:0.55 green:0.82 blue:1.0 alpha:0.42] setFill];
-            CGContextFillEllipseInRect(ctx, CGRectMake(1.0, 1.0, 28.0, 28.0));
+            CGContextFillEllipseInRect(ctx, CGRectMake(1.0, 1.0, 18.0, 18.0));
             CGContextSaveGState(ctx);
             CGContextSetShadowWithColor(ctx, CGSizeMake(0.0, 1.0), 2.5,
                                         [UIColor colorWithWhite:0.0 alpha:0.18].CGColor);
             [[UIColor whiteColor] setFill];
-            CGContextFillEllipseInRect(ctx, CGRectMake(4.0, 4.0, 22.0, 22.0));
+            CGContextFillEllipseInRect(ctx, CGRectMake(4.0, 4.0, 12.0, 12.0));
             CGContextRestoreGState(ctx);
         }];
     });
@@ -171,6 +168,7 @@ static UISlider *FTMakeSlider(float minimum, float maximum, id target, SEL actio
     slider.maximumTrackTintColor = [UIColor colorWithRed:0.86 green:0.90 blue:0.96 alpha:1.0];
     [slider setThumbImage:FTThumbImage() forState:UIControlStateNormal];
     [slider setThumbImage:FTThumbImage() forState:UIControlStateHighlighted];
+    [slider.heightAnchor constraintEqualToConstant:20.0].active = YES;
     [slider addTarget:target action:action forControlEvents:UIControlEventValueChanged];
     return slider;
 }
@@ -186,7 +184,7 @@ static UISwitch *FTMakeSwitch(id target, SEL action) {
 }
 
 static UILabel *FTMakeValueLabel(NSString *text) {
-    UILabel *label = FTMakeLabel(text, [UIFont monospacedDigitSystemFontOfSize:16.0 weight:UIFontWeightSemibold], FTAccentBlue());
+    UILabel *label = FTMakeLabel(text, [UIFont monospacedDigitSystemFontOfSize:13.0 weight:UIFontWeightSemibold], FTAccentBlue());
     label.textAlignment = NSTextAlignmentRight;
     [label setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [label setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -207,17 +205,25 @@ static UIImage *FTLoadHeroImage(void) {
     content.translatesAutoresizingMaskIntoConstraints = NO;
     [card addSubview:content];
     [NSLayoutConstraint activateConstraints:@[
-        [content.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:18.0],
-        [content.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-18.0],
-        [content.topAnchor constraintEqualToAnchor:card.topAnchor constant:16.0],
-        [content.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-16.0]
+        [content.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:14.0],
+        [content.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-14.0],
+        [content.topAnchor constraintEqualToAnchor:card.topAnchor constant:6.0],
+        [content.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-6.0]
     ]];
     return card;
 }
 
+- (UIView *)compactDivider {
+    UIView *line = [UIView new];
+    line.translatesAutoresizingMaskIntoConstraints = NO;
+    line.backgroundColor = [UIColor colorWithRed:0.84 green:0.89 blue:0.95 alpha:0.75];
+    [line.heightAnchor constraintEqualToConstant:1.0 / UIScreen.mainScreen.scale].active = YES;
+    return line;
+}
+
 - (UIStackView *)switchRowWithTitle:(NSString *)title toggle:(UISwitch *)toggle {
     UIStackView *row = FTMakeHorizontalRow();
-    UILabel *titleLabel = FTMakeLabel(title, [UIFont systemFontOfSize:17.0 weight:UIFontWeightSemibold], FTTextPrimary());
+    UILabel *titleLabel = FTMakeLabel(title, [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold], FTTextPrimary());
     [titleLabel setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     [row addArrangedSubview:titleLabel];
     [row addArrangedSubview:toggle];
@@ -225,15 +231,15 @@ static UIImage *FTLoadHeroImage(void) {
 }
 
 - (UIStackView *)sliderBlockWithTitle:(NSString *)title valueLabel:(UILabel *)valueLabel slider:(UISlider *)slider {
-    UIStackView *block = FTMakeVerticalStack(2.0);
+    UIStackView *block = FTMakeVerticalStack(0.0);
     UIStackView *header = FTMakeHorizontalRow();
-    UILabel *titleLabel = FTMakeLabel(title, [UIFont systemFontOfSize:17.0 weight:UIFontWeightSemibold], FTTextPrimary());
+    UILabel *titleLabel = FTMakeLabel(title, [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold], FTTextPrimary());
     [titleLabel setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     [header addArrangedSubview:titleLabel];
     [header addArrangedSubview:valueLabel];
     [block addArrangedSubview:header];
     [block addArrangedSubview:slider];
-    [block setCustomSpacing:6.0 afterView:header];
+    [block setCustomSpacing:0.0 afterView:header];
     return block;
 }
 
@@ -242,7 +248,7 @@ static UIImage *FTLoadHeroImage(void) {
     row.translatesAutoresizingMaskIntoConstraints = NO;
     UIStackView *stack = FTMakeHorizontalRow();
     stack.userInteractionEnabled = NO;
-    UILabel *titleLabel = FTMakeLabel(title, [UIFont systemFontOfSize:17.0 weight:UIFontWeightSemibold], FTTextPrimary());
+    UILabel *titleLabel = FTMakeLabel(title, [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold], FTTextPrimary());
     [titleLabel setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     UILabel *chevron = FTMakeLabel(@"›", [UIFont systemFontOfSize:22.0 weight:UIFontWeightRegular], [UIColor colorWithWhite:0.62 alpha:1.0]);
     [chevron setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -287,9 +293,8 @@ static UIImage *FTLoadHeroImage(void) {
     scrollView.backgroundColor = [UIColor clearColor];
     [self.view addSubview:scrollView];
 
-    UIStackView *stack = FTMakeVerticalStack(16.0);
+    UIStackView *stack = FTMakeVerticalStack(4.0);
     [scrollView addSubview:stack];
-
     [NSLayoutConstraint activateConstraints:@[
         [scrollView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [scrollView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
@@ -297,144 +302,97 @@ static UIImage *FTLoadHeroImage(void) {
         [scrollView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
         [stack.leadingAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.leadingAnchor constant:30.0],
         [stack.trailingAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.trailingAnchor constant:-30.0],
-        [stack.topAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.topAnchor constant:8.0],
-        [stack.bottomAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.bottomAnchor constant:-28.0],
+        [stack.topAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.topAnchor constant:2.0],
+        [stack.bottomAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.bottomAnchor constant:-8.0],
         [stack.widthAnchor constraintEqualToAnchor:scrollView.frameLayoutGuide.widthAnchor constant:-60.0]
     ]];
 
-    // MARK: Centered hero
-    UIStackView *hero = FTMakeVerticalStack(4.0);
+    // Small centered header, leaving most of the screen for controls.
+    UIStackView *hero = FTMakeVerticalStack(1.0);
     hero.alignment = UIStackViewAlignmentCenter;
-
     UIImage *heroImage = FTLoadHeroImage();
     if (heroImage) {
         UIImageView *iconView = [[UIImageView alloc] initWithImage:heroImage];
         iconView.translatesAutoresizingMaskIntoConstraints = NO;
         iconView.contentMode = UIViewContentModeScaleAspectFit;
         iconView.layer.shadowColor = [UIColor blackColor].CGColor;
-        iconView.layer.shadowOpacity = 0.24;
-        iconView.layer.shadowRadius = 16.0;
-        iconView.layer.shadowOffset = CGSizeMake(0.0, 8.0);
-        iconView.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, 96, 96) cornerRadius: 22].CGPath;
+        iconView.layer.shadowOpacity = 0.18;
+        iconView.layer.shadowRadius = 9.0;
+        iconView.layer.shadowOffset = CGSizeMake(0.0, 4.0);
+        iconView.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, 56, 56) cornerRadius: 13].CGPath;
         [NSLayoutConstraint activateConstraints:@[
-            [iconView.widthAnchor constraintEqualToConstant:96.0],
-            [iconView.heightAnchor constraintEqualToConstant:96.0]
+            [iconView.widthAnchor constraintEqualToConstant:56.0],
+            [iconView.heightAnchor constraintEqualToConstant:56.0]
         ]];
         [hero addArrangedSubview:iconView];
-        [hero setCustomSpacing:10.0 afterView:iconView];
+        [hero setCustomSpacing:2.0 afterView:iconView];
     }
-
-    UILabel *titleLabel = FTMakeLabel(@"手电筒调试", [UIFont systemFontOfSize:25.0 weight:UIFontWeightBold], FTTextPrimary());
+    UILabel *titleLabel = FTMakeLabel(@"手电筒调试", [UIFont systemFontOfSize:20.0 weight:UIFontWeightBold], FTTextPrimary());
     titleLabel.textAlignment = NSTextAlignmentCenter;
     [hero addArrangedSubview:titleLabel];
-
     NSBundle *selfBundle = [NSBundle bundleForClass:[self class]];
-    NSString *version = selfBundle.infoDictionary[@"CFBundleShortVersionString"] ?: @"1.5.0";
+    NSString *version = selfBundle.infoDictionary[@"CFBundleShortVersionString"] ?: @"1.6.0";
     UILabel *meta = FTMakeLabel([NSString stringWithFormat:@"版本 %@ · 作者 Ntonia", version],
-                                [UIFont systemFontOfSize:13.5 weight:UIFontWeightRegular], FTTextSecondary());
+                                [UIFont systemFontOfSize:10.5 weight:UIFontWeightRegular], FTTextSecondary());
     meta.textAlignment = NSTextAlignmentCenter;
-    [hero setCustomSpacing:4.0 afterView:titleLabel];
     [hero addArrangedSubview:meta];
-
     [stack addArrangedSubview:hero];
-    [stack setCustomSpacing:16.0 afterView:hero];
+    [stack setCustomSpacing:3.0 afterView:hero];
 
-    // MARK: Card 1 — master switch
+    // One shorter card: thin dividers separate the five settings groups.
+    UIStackView *controls = FTMakeVerticalStack(2.0);
+
     self.pluginSwitch = FTMakeSwitch(self, @selector(pluginChanged:));
-    UIStackView *pluginStack = FTMakeVerticalStack(0.0);
-    [pluginStack addArrangedSubview:[self switchRowWithTitle:@"插件开启" toggle:self.pluginSwitch]];
-    [stack addArrangedSubview:[self cardWithContent:pluginStack]];
-
-    // MARK: Card 2 — notification flash
-    UIStackView *notifyStack = FTMakeVerticalStack(16.0);
+    [controls addArrangedSubview:[self switchRowWithTitle:@"插件开启" toggle:self.pluginSwitch]];
+    [controls addArrangedSubview:[self compactDivider]];
 
     self.notifySwitch = FTMakeSwitch(self, @selector(notifyChanged:));
-    [notifyStack addArrangedSubview:[self switchRowWithTitle:@"通知闪烁" toggle:self.notifySwitch]];
-
+    [controls addArrangedSubview:[self switchRowWithTitle:@"通知闪烁" toggle:self.notifySwitch]];
     self.notifyOnlySwitch = FTMakeSwitch(self, @selector(notifyOnlyChanged:));
-    [notifyStack addArrangedSubview:[self switchRowWithTitle:@"指定app" toggle:self.notifyOnlySwitch]];
-
+    [controls addArrangedSubview:[self switchRowWithTitle:@"指定app" toggle:self.notifyOnlySwitch]];
     self.appDetailLabel = FTMakeValueLabel(@"已选 0 个");
     self.appDetailLabel.textColor = FTAccentBlue();
-    [notifyStack addArrangedSubview:[self navigationRowWithTitle:@"选择app" detailLabel:self.appDetailLabel]];
-
+    [controls addArrangedSubview:[self navigationRowWithTitle:@"选择app" detailLabel:self.appDetailLabel]];
     self.notifyFreqValueLabel = FTMakeValueLabel(@"5.0 Hz");
     self.notifyFreqSlider = FTMakeSlider(FTMinNotifyFrequency, FTMaxNotifyFrequency, self, @selector(notifyFreqSliderChanged:));
-    [notifyStack addArrangedSubview:[self sliderBlockWithTitle:@"闪烁频率"
-                                                     valueLabel:self.notifyFreqValueLabel
-                                                         slider:self.notifyFreqSlider]];
-
+    [controls addArrangedSubview:[self sliderBlockWithTitle:@"闪烁频率" valueLabel:self.notifyFreqValueLabel slider:self.notifyFreqSlider]];
     self.notifyCountValueLabel = FTMakeValueLabel(@"3 次");
     self.notifyCountSlider = FTMakeSlider(FTMinNotifyCount, FTMaxNotifyCount, self, @selector(notifyCountSliderChanged:));
-    [notifyStack addArrangedSubview:[self sliderBlockWithTitle:@"闪烁次数"
-                                                     valueLabel:self.notifyCountValueLabel
-                                                         slider:self.notifyCountSlider]];
-
-    self.notifyCard = [self cardWithContent:notifyStack];
-    [stack addArrangedSubview:self.notifyCard];
-
-    // MARK: Card 3 — strobe mode
-    UIStackView *strobeStack = FTMakeVerticalStack(16.0);
+    [controls addArrangedSubview:[self sliderBlockWithTitle:@"闪烁次数" valueLabel:self.notifyCountValueLabel slider:self.notifyCountSlider]];
+    [controls addArrangedSubview:[self compactDivider]];
 
     self.strobeSwitch = FTMakeSwitch(self, @selector(strobeChanged:));
-    [strobeStack addArrangedSubview:[self switchRowWithTitle:@"闪光灯模式" toggle:self.strobeSwitch]];
-
+    [controls addArrangedSubview:[self switchRowWithTitle:@"闪光灯模式" toggle:self.strobeSwitch]];
     self.freqValueLabel = FTMakeValueLabel(@"5.0 Hz");
     self.freqSlider = FTMakeSlider(FTMinStrobeFrequency, FTMaxStrobeFrequency, self, @selector(freqSliderChanged:));
-    [strobeStack addArrangedSubview:[self sliderBlockWithTitle:@"闪光频率"
-                                                     valueLabel:self.freqValueLabel
-                                                         slider:self.freqSlider]];
-
-    self.strobeCard = [self cardWithContent:strobeStack];
-    [stack addArrangedSubview:self.strobeCard];
-
-    // MARK: Card 4 — fade mode
-    UIStackView *fadeStack = FTMakeVerticalStack(16.0);
+    [controls addArrangedSubview:[self sliderBlockWithTitle:@"闪光频率" valueLabel:self.freqValueLabel slider:self.freqSlider]];
+    [controls addArrangedSubview:[self compactDivider]];
 
     self.enabledSwitch = FTMakeSwitch(self, @selector(enabledChanged:));
-    [fadeStack addArrangedSubview:[self switchRowWithTitle:@"缓亮缓灭模式" toggle:self.enabledSwitch]];
-
+    [controls addArrangedSubview:[self switchRowWithTitle:@"缓亮缓灭模式" toggle:self.enabledSwitch]];
     self.onValueLabel = FTMakeValueLabel(@"0.8 秒");
     self.onSlider = FTMakeSlider(FTMinSliderValue, FTMaxSliderValue, self, @selector(onSliderChanged:));
-    [fadeStack addArrangedSubview:[self sliderBlockWithTitle:@"缓亮时长"
-                                                   valueLabel:self.onValueLabel
-                                                       slider:self.onSlider]];
-
+    [controls addArrangedSubview:[self sliderBlockWithTitle:@"缓亮时长" valueLabel:self.onValueLabel slider:self.onSlider]];
     self.offValueLabel = FTMakeValueLabel(@"0.8 秒");
     self.offSlider = FTMakeSlider(FTMinSliderValue, FTMaxSliderValue, self, @selector(offSliderChanged:));
-    [fadeStack addArrangedSubview:[self sliderBlockWithTitle:@"缓灭时长"
-                                                   valueLabel:self.offValueLabel
-                                                       slider:self.offSlider]];
-
-    self.fadeCard = [self cardWithContent:fadeStack];
-    [stack addArrangedSubview:self.fadeCard];
-
-    // MARK: Card 5 — special flash
-    UIStackView *specialStack = FTMakeVerticalStack(16.0);
+    [controls addArrangedSubview:[self sliderBlockWithTitle:@"缓灭时长" valueLabel:self.offValueLabel slider:self.offSlider]];
+    [controls addArrangedSubview:[self compactDivider]];
 
     self.unlockFlashSwitch = FTMakeSwitch(self, @selector(unlockFlashChanged:));
-    [specialStack addArrangedSubview:[self switchRowWithTitle:@"解锁闪烁" toggle:self.unlockFlashSwitch]];
-
+    [controls addArrangedSubview:[self switchRowWithTitle:@"解锁闪烁" toggle:self.unlockFlashSwitch]];
     self.muteFlashSwitch = FTMakeSwitch(self, @selector(muteFlashChanged:));
-    [specialStack addArrangedSubview:[self switchRowWithTitle:@"静音闪烁" toggle:self.muteFlashSwitch]];
-
+    [controls addArrangedSubview:[self switchRowWithTitle:@"静音闪烁" toggle:self.muteFlashSwitch]];
     self.callFlashSwitch = FTMakeSwitch(self, @selector(callFlashChanged:));
-    [specialStack addArrangedSubview:[self switchRowWithTitle:@"来电闪烁" toggle:self.callFlashSwitch]];
-
+    [controls addArrangedSubview:[self switchRowWithTitle:@"来电闪烁" toggle:self.callFlashSwitch]];
     self.specialFreqValueLabel = FTMakeValueLabel(@"5.0 Hz");
     self.specialFreqSlider = FTMakeSlider(FTMinNotifyFrequency, FTMaxNotifyFrequency, self, @selector(specialFreqSliderChanged:));
-    [specialStack addArrangedSubview:[self sliderBlockWithTitle:@"闪烁频率"
-                                                      valueLabel:self.specialFreqValueLabel
-                                                          slider:self.specialFreqSlider]];
-
+    [controls addArrangedSubview:[self sliderBlockWithTitle:@"闪烁频率" valueLabel:self.specialFreqValueLabel slider:self.specialFreqSlider]];
     self.specialCountValueLabel = FTMakeValueLabel(@"3 次");
     self.specialCountSlider = FTMakeSlider(FTMinNotifyCount, FTMaxNotifyCount, self, @selector(specialCountSliderChanged:));
-    [specialStack addArrangedSubview:[self sliderBlockWithTitle:@"闪烁次数"
-                                                      valueLabel:self.specialCountValueLabel
-                                                          slider:self.specialCountSlider]];
+    [controls addArrangedSubview:[self sliderBlockWithTitle:@"闪烁次数" valueLabel:self.specialCountValueLabel slider:self.specialCountSlider]];
 
-    self.specialCard = [self cardWithContent:specialStack];
-    [stack addArrangedSubview:self.specialCard];
+    self.mainCard = [self cardWithContent:controls];
+    [stack addArrangedSubview:self.mainCard];
 
     [self reloadSettings];
     [self updateAppCount];
@@ -498,11 +456,7 @@ static UIImage *FTLoadHeroImage(void) {
 }
 
 - (void)updateCardAppearance {
-    BOOL pluginOn = self.pluginSwitch.isOn;
-    self.notifyCard.alpha = pluginOn ? 1.0 : 0.45;
-    self.strobeCard.alpha = pluginOn ? 1.0 : 0.45;
-    self.fadeCard.alpha = pluginOn ? (self.strobeSwitch.isOn ? 0.55 : 1.0) : 0.45;
-    self.specialCard.alpha = pluginOn ? 1.0 : 0.45;
+    self.mainCard.alpha = self.pluginSwitch.isOn ? 1.0 : 0.45;
 }
 
 - (void)updateAppCount {

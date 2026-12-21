@@ -27,7 +27,7 @@ repack_binary "$root/Library/MobileSubstrate/DynamicLibraries/FadeTorch.dylib" \
 repack_binary "$root/Library/PreferenceBundles/FadeTorchPrefs.bundle/FadeTorchPrefs" \
     '@loader_path/.jbroot/Library/PreferenceBundles/FadeTorchPrefs.bundle/FadeTorchPrefs'
 
-sed -i.bak 's/^Architecture:.*/Architecture: iphoneos-arm64e/; s/^Version:.*/Version: 1.5.0+roothide.1/' "$root/DEBIAN/control"
+sed -i.bak 's/^Architecture:.*/Architecture: iphoneos-arm64e/; s/^Version:.*/Version: 1.6.0+roothide.1/' "$root/DEBIAN/control"
 rm -f "$root/DEBIAN/control.bak"
 mkdir -p "$(dirname "$dst")"
 dpkg-deb -Zlzma --root-owner-group -b "$root" "$dst" || dpkg-deb -Zgzip --root-owner-group -b "$root" "$dst"
